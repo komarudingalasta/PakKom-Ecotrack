@@ -285,7 +285,7 @@ function openRegisterModal(){
   const modal=$('#registerModal');
   $('#regClass').innerHTML=classesDefault.map(c=>`<option value="${c}">${c}</option>`).join('');
   $('#regType').value='guru'; $('#regClassWrap').classList.add('hidden');
-  $('#regLoginId').value=''; $('#regName').value=''; $('#regPassword').value=''; $('#regPassword2').value='';
+  $('#regLoginId').value=''; $('#regName').value=''; 
   modal.classList.remove('hidden');
 }
 function closeRegisterModal(){ $('#registerModal').classList.add('hidden'); }
@@ -294,11 +294,11 @@ $('#registerClose').onclick=closeRegisterModal; $('#registerCancel').onclick=clo
 $('#regType').onchange=()=>$('#regClassWrap').classList.toggle('hidden',$('#regType').value!=='wali');
 $('#registerSubmit').onclick=async()=>{
   const loginId=$('#regLoginId').value.trim().toUpperCase(), name=$('#regName').value.trim(), type=$('#regType').value;
-  const homeroomClass=type==='wali'?$('#regClass').value:''; const password=$('#regPassword').value, password2=$('#regPassword2').value;
+  const homeroomClass=type==='wali'?$('#regClass').value:''; const password='123456';
   if(!loginId||loginId==='ADMIN'||!name)return toast('NIP Guru dan nama wajib diisi.');
   if(!/^[A-Z0-9._-]{2,30}$/.test(loginId))return toast('NIP Guru hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.');
   if(password.length<6)return toast('Password minimal 6 karakter.');
-  if(password!==password2)return toast('Ulangi password belum sama.');
+
   const btn=$('#registerSubmit'); btn.disabled=true; btn.textContent='Mengirim...';
   let secondary=null;
   try{
@@ -2473,7 +2473,7 @@ async function seedClasses(){
   }catch(e){console.error(e);toast('Gagal menyinkronkan kelas')}
 }
 async function addTeacherPrompt(){
-  const loginId=prompt('NIP Guru (contoh G001):'); if(!loginId)return;
+  const loginId=(prompt('NIP Guru (contoh G001):')||'').trim().toUpperCase(); if(!loginId)return; if(loginId==='ADMIN'||!/^[A-Z0-9._-]{2,30}$/.test(loginId))return toast('NIP Guru tidak valid.'); if((window.masterUsers||[]).some(u=>String(u.loginId||'').toUpperCase()===loginId))return toast('NIP Guru sudah digunakan.');
   const name=prompt('Nama Guru:'); if(!name)return;
   const isHomeroom=confirm('Apakah guru ini WALI KELAS? Klik OK untuk Wali Kelas, Batal untuk Guru.');
   let homeroomClass='';
