@@ -2234,12 +2234,19 @@ async function adminResetTeacherPassword(uid){
 }
 
 async function deleteTeacherAccount(uid){
-  if(state.profile?.role!=='admin')return;
+  if(state.profile?.role!=='admin'||!auth.currentUser)return;
+  const adminUid=auth.currentUser.uid;
   const u=(window.masterUsers||[]).find(x=>x.uid===uid);
   if(!u||u.role!=='guru')return toast('Hanya akun guru yang dapat dinonaktifkan.');
   if(!confirm('Nonaktifkan akun '+(u.name||u.loginId)+'? Riwayat dan identitas akun tetap tersimpan.'))return;
   try{
+    if(auth.currentUser?.uid!==adminUid||state.profile?.role!=='admin')return;
+    const target=await getDoc(doc(db,'users',uid));
+    if(!target.exists()||target.data().role!=='guru')return toast('Profil guru tidak lagi valid. Muat ulang data.');
+    if(auth.currentUser?.uid!==adminUid||state.profile?.role!=='admin')return;
     await setDoc(doc(db,'users',uid),{active:false,updatedAt:new Date().toISOString()},{merge:true});
+    const verified=await getDoc(doc(db,'users',uid));
+    if(!verified.exists()||verified.data().active!==false)throw Error('Status nonaktif belum terverifikasi');
     await addAdminAudit('DEACTIVATE_TEACHER',{uid,loginId:u.loginId});
     toast('Akses EcoTrack dinonaktifkan. Akun Authentication tetap tersimpan.');
     await master();
