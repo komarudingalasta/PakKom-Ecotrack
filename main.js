@@ -2218,24 +2218,19 @@ Data lama tetap disimpan di arsip Admin.`))return;
 }
 
 async function adminResetTeacherPassword(uid){
-  if(state.profile.role!=='admin')return;
+  if(state.profile?.role!=='admin'||!auth.currentUser)return;
   const u=(window.masterUsers||[]).find(x=>x.uid===uid);
   if(!u||u.role!=='guru')return toast('Reset hanya tersedia untuk akun guru yang valid.');
   if(u.active===false)return toast('Aktifkan kembali akun guru sebelum reset password.');
-  const temp='123456';
-  if(!confirm(`Reset password akun ${u.loginId} - ${u.name}?\n\nPassword akan kembali menjadi 123456. Pengguna harus segera menggantinya.`))return;
+  if(!confirm('Periksa kesiapan pemulihan akun '+(u.name||u.loginId)+'? Pemeriksaan ini tidak mengubah password.'))return;
   try{
     const token=await auth.currentUser.getIdToken(true);
-    const url=`https://us-central1-${cfg.projectId}.cloudfunctions.net/adminResetTeacherPassword`;
-    const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${token}`},body:JSON.stringify({uid,newPassword:temp})});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok||data.ok!==true)throw new Error(data.error||'Cloud Function reset password belum tersedia');
-    await addAdminAudit('RESET_TEACHER_PASSWORD',{uid,loginId:u.loginId,name:u.name});
-    toast(`Password ${u.name||u.loginId} berhasil direset`);
-  }catch(e){
-    console.error(e);
-    toast('Reset belum terkonfirmasi. Jangan anggap password sudah berubah. Hubungi admin Firebase dan periksa panduan RESET_PASSWORD_SPARK_V9_7_22.md.',9000);
-  }
+    const res=await fetch('https://pakkom-ecotrack-admin.vercel.app/api/account-audit?uid='+encodeURIComponent(uid),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+    const data=await res.json();
+    if(!res.ok||data.ok!==true)throw Error('Audit gagal');
+    if(data.status!=='present')return toast('Akun belum siap dipulihkan: '+data.status,9000);
+    toast('Akun Authentication ditemukan. Reset belum dilakukan. Gunakan Firebase Console > Authentication > Users untuk mengirim email reset jika tersedia, atau prosedur administratif resmi.',12000);
+  }catch(e){console.error(e);toast('Kesiapan pemulihan belum terverifikasi. Password tidak diubah.',9000);}
 }
 
 async function deleteTeacherAccount(uid){
