@@ -1899,16 +1899,18 @@ function renderAccountHealthSummary(){
   const nisSet=new Set(students.map(s=>String(s.nis||s.id||'').trim()));
   const orphanNis=[...access.keys()].filter(n=>!nisSet.has(n));
   const duplicateNips=[...ids.entries()].filter(([,count])=>count>1).map(([nip])=>nip);
+  const sharedLoginIds=[...nisSet].filter(n=>ids.has(n.toUpperCase())||n.toUpperCase()==='ADMIN');
   const missingAccessNis=students.filter(st=>st.active!==false&&!st.accessExists).map(st=>String(st.nis||st.id||'').trim());
   const metrics=[
     ['NIP guru ganda',[...ids.values()].filter(n=>n>1).length],
+    ['NIS berbenturan dengan ID guru/admin',sharedLoginIds.length],
     ['Profil guru tidak lengkap',teachers.filter(u=>!String(u.name||'').trim()||!String(u.loginId||'').trim()).length],
     ['Kelas dengan wali aktif ganda',[...classes.values()].filter(n=>n>1).length],
     ['Wali tanpa kelas',teachers.filter(u=>u.isHomeroom===true&&!String(u.homeroomClass||'').trim()).length],
     ['Siswa aktif tanpa akses',students.filter(s=>s.active!==false&&!s.accessExists).length],
     ['Akses tanpa master siswa',orphanNis.length]
   ];
-  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><button type="button" id="firebaseHealthTest">Uji Koneksi Firebase</button><p id="firebaseHealthResult" role="status">Belum diuji</p><p class="demo-note">Tabel ini mengaudit profil Firestore, bukan seluruh akun Authentication. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div>'+(orphanNis.length?'<details><summary>Detail akses tanpa master siswa ('+orphanNis.length+')</summary><p>Periksa NIS sebelum melakukan pemulihan.</p><ul>'+orphanNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateNips.length?'<details><summary>Detail NIP ganda</summary><ul>'+duplicateNips.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(missingAccessNis.length?'<details><summary>Detail siswa aktif tanpa akses</summary><ul>'+missingAccessNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+'</div>';
+  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><button type="button" id="firebaseHealthTest">Uji Koneksi Firebase</button><p id="firebaseHealthResult" role="status">Belum diuji</p><p class="demo-note">Tabel ini mengaudit profil Firestore, bukan seluruh akun Authentication. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div>'+(orphanNis.length?'<details><summary>Detail akses tanpa master siswa ('+orphanNis.length+')</summary><p>Periksa NIS sebelum melakukan pemulihan.</p><ul>'+orphanNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(sharedLoginIds.length?'<details><summary>Detail benturan identitas login</summary><ul>'+sharedLoginIds.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateNips.length?'<details><summary>Detail NIP ganda</summary><ul>'+duplicateNips.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(missingAccessNis.length?'<details><summary>Detail siswa aktif tanpa akses</summary><ul>'+missingAccessNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+'</div>';
 }
 function setMasterTab(tab){
   const valid=['students','teachers','classes','calendar','operations','periods','audit'];
