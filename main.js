@@ -2237,7 +2237,7 @@ async function deleteClassMaster(classId){
   const homerooms=(window.masterUsers||[]).filter(u=>u.role==='guru'&&u.isHomeroom===true&&u.homeroomClass===classId);
   if(!confirm(`Hapus kelas ${classId}?\n\n${studentsInClass.length} siswa di kelas ini akan ikut dihapus dari master.${homerooms.length?`\n${homerooms.length} wali kelas akan diubah menjadi Guru biasa.`:''}\n\nRiwayat pendataan lama tetap tersimpan.`))return;
   try{
-    for(let i=0;i<studentsInClass.length;i+=350){const batch=writeBatch(db);studentsInClass.slice(i,i+350).forEach(st=>batch.delete(doc(db,'students',st.id)));await batch.commit();}
+    for(let i=0;i<studentsInClass.length;i+=200){const batch=writeBatch(db);studentsInClass.slice(i,i+200).forEach(st=>{const nis=String(st.nis||st.id).trim();batch.delete(doc(db,'students',st.id));if(nis)batch.delete(doc(db,'studentAccess',nis));});await batch.commit();}
     for(let i=0;i<homerooms.length;i+=350){const batch=writeBatch(db);homerooms.slice(i,i+350).forEach(u=>batch.set(doc(db,'users',u.uid),{isHomeroom:false,homeroomClass:'',updatedAt:new Date().toISOString()},{merge:true}));await batch.commit();}
     await deleteDoc(doc(db,'classes',classId)); await refreshCore(); toast(`Kelas ${classId} dan ${studentsInClass.length} siswa berhasil dihapus`); await master();
   }catch(e){console.error(e);toast('Gagal menghapus kelas dan siswa');}
