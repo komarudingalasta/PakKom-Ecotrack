@@ -1833,21 +1833,24 @@ function account(){
   $('#accountChangePassword').onclick=passwordPanel;
 }
 
+let masterLoadGeneration=0;
 async function master(){
-  if(state.profile.role!=='admin'){state.page='home';return renderShell()}
+  if(state.profile?.role!=='admin'){state.page='home';return renderShell()}
+  const generation=++masterLoadGeneration,sessionUid=auth.currentUser?.uid;
+  const isCurrent=()=>generation===masterLoadGeneration&&!!sessionUid&&auth.currentUser?.uid===sessionUid&&state.profile?.role==='admin'&&state.page==='master';
   pageMeta('Kelola Data','Khusus Administrator');
   content.innerHTML='<div class="card"><div class="empty">Memuat data master...</div></div>';
   let stuSnap,userSnap,accessSnap;
   try{[stuSnap,userSnap,accessSnap]=await Promise.all([getDocs(collection(db,'students')),getDocs(collection(db,'users')),getDocs(collection(db,'studentAccess'))]);}
   catch(error){
     console.error('Master data load failed',error);
-    if(state.profile?.role==='admin'&&state.page==='master'){
+    if(isCurrent()){
       content.innerHTML='<div class="card"><p role="alert">Data master belum berhasil dimuat. Data tidak diubah.</p><button id="retryMasterLoad" type="button" class="btn secondary">Coba Lagi</button></div>';
       $('#retryMasterLoad').onclick=()=>master();
     }
     return;
   }
-  if(state.profile?.role!=='admin'||state.page!=='master')return;
+  if(!isCurrent())return;
   const accessByNis=new Map(accessSnap.docs.map(d=>[String(d.id),{id:d.id,...d.data()}]));
   state.students=stuSnap.docs.map(d=>{
     const base={id:d.id,...d.data()};
@@ -1878,8 +1881,8 @@ async function master(){
     <button type="button" class="master-tab ${state.masterTab==='periods'?'active':''}" data-master-tab="periods">📊 Periode Analisis</button>
     <button type="button" class="master-tab ${state.masterTab==='audit'?'active':''}" data-master-tab="audit">🕒 Riwayat</button>
   </div>
-  ${renderAccountHealthSummary()}
-  <div id="masterTabContent"></div>`;
+  <div id="masterTabContent"></div>
+  ${renderAccountHealthSummary()}`;
   bindMasterTabNavigation();
   setMasterTab(state.masterTab);
   $('#exportMasterBackup').onclick=()=>{
