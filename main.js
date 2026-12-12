@@ -2100,7 +2100,9 @@ Data lama tetap disimpan di arsip Admin.`))return;
 
 async function adminResetTeacherPassword(uid){
   if(state.profile.role!=='admin')return;
-  const u=(window.masterUsers||[]).find(x=>x.uid===uid);if(!u)return;
+  const u=(window.masterUsers||[]).find(x=>x.uid===uid);
+  if(!u||u.role!=='guru')return toast('Reset hanya tersedia untuk akun guru yang valid.');
+  if(u.active===false)return toast('Aktifkan kembali akun guru sebelum reset password.');
   const temp='123456';
   if(!confirm(`Reset password akun ${u.loginId} - ${u.name}?\n\nPassword akan kembali menjadi 123456. Pengguna harus segera menggantinya.`))return;
   try{
@@ -2113,7 +2115,7 @@ async function adminResetTeacherPassword(uid){
     toast(`Password ${u.name||u.loginId} berhasil direset`);
   }catch(e){
     console.error(e);
-    toast('Reset gagal: Firebase Spark tidak mendukung Cloud Function reset ini. Gunakan panduan RESET_PASSWORD_SPARK_V9_7_22.md untuk reset aman melalui komputer Admin.',9000);
+    toast('Reset belum terkonfirmasi. Jangan anggap password sudah berubah. Hubungi admin Firebase dan periksa panduan RESET_PASSWORD_SPARK_V9_7_22.md.',9000);
   }
 }
 
