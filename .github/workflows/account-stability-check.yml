@@ -52,5 +52,8 @@ jobs:
           assert(js.includes('invalidHomeroomClasses'));
           assert(js.includes('studentConflicts'));
           assert(js.includes('teacherConflicts'));
+          assert(js.includes('masterLoadGeneration'));
+          assert(js.includes('auth.currentUser?.uid===sessionUid'));
+          assert(js.includes('if(!isCurrent())return;'));
           console.log('Static account stability checks passed');
           NODE
