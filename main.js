@@ -2360,17 +2360,20 @@ async function deleteClassMaster(classId){
 }
 
 async function editTeacherProfile(uid){
-  const u=(window.masterUsers||[]).find(x=>x.uid===uid); if(!u)return;
+  if(state.profile?.role!=='admin'||!auth.currentUser)return;
+  const u=(window.masterUsers||[]).find(x=>x.uid===uid); if(!u||u.role!=='guru')return;
+  const editorUid=auth.currentUser.uid;
   openEditModal('Edit Guru',`
     <label>Nama<input id="mName" value="${esc(u.name||'')}"></label>
     <label>Jenis<select id="mType"><option value="guru" ${u.isHomeroom?'':'selected'}>Guru</option><option value="wali" ${u.isHomeroom?'selected':''}>Wali Kelas</option></select></label>
     <label>Kelas Wali<select id="mClass"><option value="">-</option>${state.classes.map(c=>`<option value="${c}" ${u.homeroomClass===c?'selected':''}>${c}</option>`).join('')}</select></label>
     <label>Status<select id="mActive"><option value="true" ${u.active!==false?'selected':''}>Aktif</option><option value="false" ${u.active===false?'selected':''}>Nonaktif</option></select></label>`,async()=>{
+      if(state.profile?.role!=='admin'||auth.currentUser?.uid!==editorUid)return toast('Sesi administrator berubah. Buka ulang formulir.');
       const name=$('#mName').value.trim(), isHomeroom=$('#mType').value==='wali', homeroomClass=$('#mClass').value, active=$('#mActive').value==='true';
-      if(!name)return toast('Nama guru wajib diisi'); if(isHomeroom&&!homeroomClass)return toast('Kelas wali wajib dipilih');
-      if(isHomeroom){const clash=(window.masterUsers||[]).find(x=>x.uid!==uid&&x.role==='guru'&&x.active!==false&&x.isHomeroom===true&&x.homeroomClass===homeroomClass);if(clash)return toast(`${homeroomClass} sudah memiliki wali kelas: ${clash.name}`);}
+      if(!name)return toast('Nama guru wajib diisi'); if(isHomeroom&&(!homeroomClass||!state.classes.includes(homeroomClass)))return toast('Kelas wali wajib dipilih');
+      if(isHomeroom&&active){const clash=(window.masterUsers||[]).find(x=>x.uid!==uid&&x.role==='guru'&&x.active!==false&&x.isHomeroom===true&&x.homeroomClass===homeroomClass);if(clash)return toast(`${homeroomClass} sudah memiliki wali kelas: ${clash.name}`);}
       await setDoc(doc(db,'users',uid),{
-        name,role:'guru',approved:true,
+        name,
         isHomeroom,
         homeroomClass:isHomeroom?homeroomClass:'',
         requestedType:isHomeroom?'wali':'guru',
@@ -2381,7 +2384,7 @@ async function editTeacherProfile(uid){
         updatedByName:state.profile.name
       },{merge:true});
       const verify=await getDoc(doc(db,'users',uid));
-      if(!verify.exists() || Boolean(verify.data().isHomeroom)!==isHomeroom || String(verify.data().homeroomClass||'')!==(isHomeroom?homeroomClass:'')){
+      if(!verify.exists() || verify.data().active!==active || verify.data().name!==name || Boolean(verify.data().isHomeroom)!==isHomeroom || String(verify.data().homeroomClass||'')!==(isHomeroom?homeroomClass:'')){
         throw new Error('Perubahan peran belum tersimpan');
       }
       await addAdminAudit('UPDATE_TEACHER_ROLE',{uid,loginId:u.loginId,name,isHomeroom,homeroomClass:isHomeroom?homeroomClass:'',active}); closeEditModal(); toast(isHomeroom?`Akun diubah menjadi Wali Kelas ${homeroomClass}`:'Akun diubah menjadi Guru'); await master();
