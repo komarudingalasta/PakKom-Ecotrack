@@ -1882,6 +1882,15 @@ async function master(){
   <div id="masterTabContent"></div>`;
   bindMasterTabNavigation();
   setMasterTab(state.masterTab);
+  $('#exportMasterBackup').onclick=()=>{
+    if(state.profile?.role!=='admin')return;
+    if(!confirm('Unduh backup data master yang memuat identitas siswa dan guru? Simpan file secara privat.'))return;
+    const students=(state.students||[]).map(st=>({id:st.id,nis:st.nis,name:st.name,classId:st.classId,active:st.active!==false}));
+    const teachers=(window.masterUsers||[]).filter(u=>u.role==='guru').map(u=>({uid:u.uid,loginId:u.loginId,name:u.name,role:u.role,active:u.active===true,approved:u.approved===true,isHomeroom:u.isHomeroom===true,homeroomClass:u.homeroomClass||''}));
+    const backup={schemaVersion:1,scope:'master-only',createdAt:new Date().toISOString(),classes:[...state.classes],counts:{students:students.length,teachers:teachers.length},students,teachers};
+    const url=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download='EcoTrack-master-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
   $('#firebaseHealthTest').onclick=async function(){
     if(state.profile?.role!=='admin'||!auth.currentUser)return;
     const button=this, result=$('#firebaseHealthResult');
@@ -1913,7 +1922,10 @@ function renderAccountHealthSummary(){
   const duplicateNips=[...ids.entries()].filter(([,count])=>count>1).map(([nip])=>nip);
   const sharedLoginIds=[...nisSet].filter(n=>ids.has(n.toUpperCase())||n.toUpperCase()==='ADMIN');
   const missingAccessNis=students.filter(st=>st.active!==false&&!st.accessExists).map(st=>String(st.nis||st.id||'').trim());
+  const knownClasses=new Set((state.classes||[]).map(c=>String(c).trim().toUpperCase()));
+  const invalidStudentClasses=students.filter(st=>st.active!==false&&!knownClasses.has(String(st.classId||'').trim().toUpperCase()));
   const metrics=[
+    ['Siswa aktif dengan kelas tidak terdaftar',invalidStudentClasses.length],
     ['NIP guru ganda',[...ids.values()].filter(n=>n>1).length],
     ['NIS siswa ganda',duplicateStudentNis.length],
     ['NIS berbenturan dengan ID guru/admin',sharedLoginIds.length],
@@ -1923,7 +1935,7 @@ function renderAccountHealthSummary(){
     ['Siswa aktif tanpa akses',students.filter(s=>s.active!==false&&!s.accessExists).length],
     ['Akses tanpa master siswa',orphanNis.length]
   ];
-  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><button type="button" id="firebaseHealthTest">Uji Koneksi Firebase</button><p id="firebaseHealthResult" role="status">Belum diuji</p><p class="demo-note">Tabel ini mengaudit profil Firestore, bukan seluruh akun Authentication. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div>'+(orphanNis.length?'<details><summary>Detail akses tanpa master siswa ('+orphanNis.length+')</summary><p>Periksa NIS sebelum melakukan pemulihan.</p><ul>'+orphanNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(sharedLoginIds.length?'<details><summary>Detail benturan identitas login</summary><ul>'+sharedLoginIds.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateStudentNis.length?'<details><summary>Detail NIS ganda</summary><ul>'+duplicateStudentNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateNips.length?'<details><summary>Detail NIP ganda</summary><ul>'+duplicateNips.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(missingAccessNis.length?'<details><summary>Detail siswa aktif tanpa akses</summary><ul>'+missingAccessNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+'</div>';
+  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><button type="button" id="exportMasterBackup">Backup Data Master</button> <button type="button" id="firebaseHealthTest">Uji Koneksi Firebase</button><p id="firebaseHealthResult" role="status">Belum diuji</p><p class="demo-note">Tabel ini mengaudit profil Firestore, bukan seluruh akun Authentication. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div>'+(orphanNis.length?'<details><summary>Detail akses tanpa master siswa ('+orphanNis.length+')</summary><p>Periksa NIS sebelum melakukan pemulihan.</p><ul>'+orphanNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(sharedLoginIds.length?'<details><summary>Detail benturan identitas login</summary><ul>'+sharedLoginIds.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateStudentNis.length?'<details><summary>Detail NIS ganda</summary><ul>'+duplicateStudentNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateNips.length?'<details><summary>Detail NIP ganda</summary><ul>'+duplicateNips.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(missingAccessNis.length?'<details><summary>Detail siswa aktif tanpa akses</summary><ul>'+missingAccessNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+'</div>';
 }
 function setMasterTab(tab){
   const valid=['students','teachers','classes','calendar','operations','periods','audit'];
@@ -1946,7 +1958,7 @@ function bindMasterTabNavigation(){
     if(!btn||!tabs.contains(btn))return;
     ev.preventDefault();
     ev.stopPropagation();
-    setMasterTab(btn.dataset.masterTab);
+    if(btn.dataset.masterTab!==state.masterTab)setMasterTab(btn.dataset.masterTab);
   };
 }
 
