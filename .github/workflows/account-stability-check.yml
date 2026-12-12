@@ -15,6 +15,8 @@ jobs:
           node --check admin-backend/api/health.js
           node --check admin-backend/api/firebase-health.js
           node --check admin-backend/lib/firebase.js
+          node --check admin-backend/api/account-audit.js
+          node --check admin-backend/lib/account-audit.js
       - run: node --test admin-backend/test/*.test.cjs
       - run: |
           node <<'NODE'
@@ -34,5 +36,11 @@ jobs:
           assert(js.includes('seenStudentNis.has(nis)'));
           assert(js.includes('normalized.slice(i,i+200)'));
           assert(!js.includes('normalized.slice(i,i+350)'));
+          assert(js.includes('duplicateStudentNis'));
+          assert(js.includes('invalidStudentClasses'));
+          assert(js.includes('retryMasterLoad'));
+          assert(js.includes('exportMasterBackup'));
+          assert(js.includes("scope:'master-only'"));
+          assert(js.includes("if(btn.dataset.masterTab!==state.masterTab)"));
           console.log('Static account stability checks passed');
           NODE
