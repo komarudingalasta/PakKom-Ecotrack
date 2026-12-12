@@ -15,7 +15,7 @@ jobs:
           node --check admin-backend/api/health.js
           node --check admin-backend/api/firebase-health.js
           node --check admin-backend/lib/firebase.js
-      - run: node --test admin-backend/test/health.test.cjs
+      - run: node --test admin-backend/test/*.test.cjs
       - run: |
           node <<'NODE'
           const fs = require('node:fs');
