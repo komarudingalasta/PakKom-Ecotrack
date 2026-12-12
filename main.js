@@ -2095,21 +2095,18 @@ async function adminResetTeacherPassword(uid){
 }
 
 async function deleteTeacherAccount(uid){
+  if(state.profile?.role!=='admin')return;
   const u=(window.masterUsers||[]).find(x=>x.uid===uid);
-  if(!u) return;
-  if(u.role==='admin') return toast('Akun Administrator tidak dapat dihapus dari menu ini.');
-  const label=u.isHomeroom?`Wali Kelas ${u.homeroomClass||''}`:'Guru';
-  const ok=confirm(`Hapus akun ${label} ${u.name||u.loginId||''}?\n\nAkses PakKom Eco Track akan langsung dicabut.`);
-  if(!ok) return;
+  if(!u||u.role!=='guru')return toast('Hanya akun guru yang dapat dinonaktifkan.');
+  if(!confirm('Nonaktifkan akun '+(u.name||u.loginId)+'? Riwayat dan identitas akun tetap tersimpan.'))return;
   try{
-    await deleteDoc(doc(db,'users',uid));
-    toast(`Akun ${u.name||u.loginId||''} berhasil dihapus.`);
+    await setDoc(doc(db,'users',uid),{active:false,updatedAt:new Date().toISOString()},{merge:true});
+    await addAdminAudit('DEACTIVATE_TEACHER',{uid,loginId:u.loginId});
+    toast('Akses EcoTrack dinonaktifkan. Akun Authentication tetap tersimpan.');
     await master();
-  }catch(e){
-    console.error(e);
-    toast('Gagal menghapus akun guru.');
-  }
+  }catch(e){console.error(e);toast('Gagal menyelesaikan penonaktifan. Periksa status akun.');}
 }
+
 
 function renderPendingApprovals(){
   const target=$('#pendingApprovals'); if(!target)return;
