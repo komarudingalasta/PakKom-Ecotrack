@@ -1868,9 +1868,32 @@ async function master(){
     <button type="button" class="master-tab ${state.masterTab==='periods'?'active':''}" data-master-tab="periods">📊 Periode Analisis</button>
     <button type="button" class="master-tab ${state.masterTab==='audit'?'active':''}" data-master-tab="audit">🕒 Riwayat</button>
   </div>
+  ${renderAccountHealthSummary()}
   <div id="masterTabContent"></div>`;
   bindMasterTabNavigation();
   renderMasterTab();
+}
+function renderAccountHealthSummary(){
+  const users=window.masterUsers||[], teachers=users.filter(u=>u.role==='guru');
+  const ids=new Map(), classes=new Map();
+  for(const u of teachers){
+    const id=String(u.loginId||'').trim().toUpperCase();
+    if(id)ids.set(id,(ids.get(id)||0)+1);
+    if(u.active===true&&u.approved===true&&u.isHomeroom===true&&u.homeroomClass){
+      const c=String(u.homeroomClass).trim().toUpperCase();classes.set(c,(classes.get(c)||0)+1);
+    }
+  }
+  const students=state.students||[], access=window.studentAccessByNis||new Map();
+  const nisSet=new Set(students.map(s=>String(s.nis||s.id||'').trim()));
+  const metrics=[
+    ['NIP guru ganda',[...ids.values()].filter(n=>n>1).length],
+    ['Profil guru tidak lengkap',teachers.filter(u=>!String(u.name||'').trim()||!String(u.loginId||'').trim()).length],
+    ['Kelas dengan wali aktif ganda',[...classes.values()].filter(n=>n>1).length],
+    ['Wali tanpa kelas',teachers.filter(u=>u.isHomeroom===true&&!String(u.homeroomClass||'').trim()).length],
+    ['Siswa aktif tanpa akses',students.filter(s=>s.active!==false&&!s.accessExists).length],
+    ['Akses tanpa master siswa',[...access.keys()].filter(n=>!nisSet.has(n)).length]
+  ];
+  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><p class="demo-note">Audit profil Firestore saja. Status Firebase Authentication belum diperiksa. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div></div>';
 }
 function setMasterTab(tab){
   const valid=['students','teachers','classes','calendar','operations','periods','audit'];
