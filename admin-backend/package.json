@@ -4,5 +4,8 @@
   "private": true,
   "scripts": {
     "test": "node --check api/health.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
   }
 }
