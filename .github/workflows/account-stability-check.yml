@@ -50,5 +50,7 @@ jobs:
           assert(js.includes('backupValidationResult'));
           assert(js.includes('file.size>20*1024*1024'));
           assert(js.includes('invalidHomeroomClasses'));
+          assert(js.includes('studentConflicts'));
+          assert(js.includes('teacherConflicts'));
           console.log('Static account stability checks passed');
           NODE
