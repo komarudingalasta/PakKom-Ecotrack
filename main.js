@@ -2078,10 +2078,8 @@ Data lama tetap disimpan di arsip Admin.`))return;
 async function adminResetTeacherPassword(uid){
   if(state.profile.role!=='admin')return;
   const u=(window.masterUsers||[]).find(x=>x.uid===uid);if(!u)return;
-  const temp=prompt(`Masukkan password baru sementara untuk ${u.name||u.loginId}.\nMinimal 6 karakter.`);
-  if(temp===null)return;
-  if(temp.length<6)return toast('Password minimal 6 karakter');
-  if(!confirm(`Reset password akun ${u.loginId} - ${u.name}?\n\nPengguna harus memakai password baru ini untuk login.`))return;
+  const temp='123456';
+  if(!confirm(`Reset password akun ${u.loginId} - ${u.name}?\n\nPassword akan kembali menjadi 123456. Pengguna harus segera menggantinya.`))return;
   try{
     const token=await auth.currentUser.getIdToken(true);
     const url=`https://us-central1-${cfg.projectId}.cloudfunctions.net/adminResetTeacherPassword`;
@@ -2420,7 +2418,7 @@ $('#teacherImport').addEventListener('change',async e=>{
   try{
     const buf=await f.arrayBuffer(), wb=XLSX.read(buf), sheet=wb.Sheets['Guru']||wb.Sheets[wb.SheetNames[0]], rows=XLSX.utils.sheet_to_json(sheet,{defval:''});
     let skipped=0;
-    const normalized=rows.map(r=>{const loginId=String(r['NIP Guru']||r.ID||r.loginId||'').trim().toUpperCase(),name=String(r.Nama||r.nama||'').trim(),password=String(r['Password Awal']||r.Password||r.password||'123456').trim()||'123456',jenis=String(r.Jenis||r.jenis||'Guru').trim().toLowerCase(),homeroomClass=String(r['Kelas Wali']||r.KelasWali||r.homeroomClass||'').trim().toUpperCase(),active=!['nonaktif','tidak aktif','0','false'].includes(String(r.Status||r.status||'Aktif').trim().toLowerCase());return {loginId,name,password,isHomeroom:jenis.includes('wali'),homeroomClass,active};}).filter(r=>{const ok=r.loginId&&r.name&&r.loginId!=='ADMIN'&&r.password.length>=6&&(!r.isHomeroom||r.homeroomClass);if(!ok)skipped++;return ok;});
+    const normalized=rows.map(r=>{const loginId=String(r['NIP Guru']||r.ID||r.loginId||'').trim().toUpperCase(),name=String(r.Nama||r.nama||'').trim(),password='123456',jenis=String(r.Jenis||r.jenis||'Guru').trim().toLowerCase(),homeroomClass=String(r['Kelas Wali']||r.KelasWali||r.homeroomClass||'').trim().toUpperCase(),active=!['nonaktif','tidak aktif','0','false'].includes(String(r.Status||r.status||'Aktif').trim().toLowerCase());return {loginId,name,password,isHomeroom:jenis.includes('wali'),homeroomClass,active};}).filter(r=>{const ok=r.loginId&&r.name&&r.loginId!=='ADMIN'&&r.password.length>=6&&(!r.isHomeroom||r.homeroomClass);if(!ok)skipped++;return ok;});
     if(!normalized.length)throw new Error('Tidak ada akun guru valid');
     window.pendingTeacherImport=normalized;
     openImportPreview('Preview Import Akun Guru',normalized.map(x=>[x.loginId,x.name,x.isHomeroom?'Wali Kelas':'Guru',x.isHomeroom?x.homeroomClass:'-',x.active?'Aktif':'Nonaktif']),['NIP Guru','Nama','Jenis','Kelas Wali','Status'],skipped,()=>commitTeacherImport(e));
@@ -2480,7 +2478,7 @@ async function addTeacherPrompt(){
   const isHomeroom=confirm('Apakah guru ini WALI KELAS? Klik OK untuk Wali Kelas, Batal untuk Guru.');
   let homeroomClass='';
   if(isHomeroom){homeroomClass=(prompt('Kelas wali (contoh 7A):')||'').trim().toUpperCase();if(!homeroomClass)return toast('Kelas wali wajib diisi'); const clash=(window.masterUsers||[]).find(x=>x.role==='guru'&&x.active!==false&&x.isHomeroom===true&&x.homeroomClass===homeroomClass);if(clash)return toast(`${homeroomClass} sudah memiliki wali kelas: ${clash.name}`);}
-  const password=prompt('Password awal (minimal 6 karakter):','123456'); if(!password||password.length<6)return toast('Password minimal 6 karakter');
+  const password='123456';
   let secondary=null;
   try{
     secondary=initializeApp(cfg,`teacher-${Date.now()}`); const secondaryAuth=getAuth(secondary);
