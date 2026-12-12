@@ -12,6 +12,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: node --check main.js
       - run: |
+          node --check admin-backend/api/health.js
+          node --check admin-backend/api/firebase-health.js
+          node --check admin-backend/lib/firebase.js
+      - run: |
           node <<'NODE'
           const fs = require('node:fs');
           const assert = require('node:assert/strict');
