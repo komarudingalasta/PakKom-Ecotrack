@@ -1915,6 +1915,17 @@ async function master(){
           return k+': '+existing+' ID sudah ada, '+(data[k].length-existing)+' ID belum ada';
         }).join('; ')+'.';
       }
+      if(data.scope==='master-only'){
+        const studentsById=new Map((state.students||[]).map(st=>[st.id,st]));
+        const teachersById=new Map((window.masterUsers||[]).filter(u=>u.role==='guru').map(u=>[u.uid,u]));
+        const normalize=v=>String(v??'').trim();
+        const conflicts=(rows,map,id,fields)=>rows.filter(row=>{
+          const current=map.get(row[id]);return current&&fields.some(f=>normalize(row[f])!==normalize(current[f]));
+        }).length;
+        const studentConflicts=conflicts(data.students,studentsById,'id',['nis','name','classId']);
+        const teacherConflicts=conflicts(data.teachers,teachersById,'uid',['loginId','name','homeroomClass']);
+        preview+=' Perbedaan identitas/nama/kelas: siswa '+studentConflicts+', guru '+teacherConflicts+'.';
+      }
       result.textContent='Struktur dasar valid: '+keys.map(k=>k+' '+data[k].length).join(', ')+'.'+preview+' Belum ada data yang dipulihkan.';
     }catch(error){result.textContent='Validasi gagal: '+error.message;}
   };
