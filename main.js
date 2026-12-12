@@ -1872,6 +1872,18 @@ async function master(){
   <div id="masterTabContent"></div>`;
   bindMasterTabNavigation();
   renderMasterTab();
+  $('#firebaseHealthTest').onclick=async function(){
+    if(state.profile?.role!=='admin'||!auth.currentUser)return;
+    const button=this, result=$('#firebaseHealthResult');
+    button.disabled=true;result.textContent='Memeriksa koneksi...';
+    try{
+      const token=await auth.currentUser.getIdToken(true);
+      const response=await fetch('https://pakkom-ecotrack-admin.vercel.app/api/firebase-health',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+      const data=await response.json();
+      result.textContent=response.ok&&data.ok===true?'Firebase Authentication dan Firestore terverifikasi.':'Koneksi belum terverifikasi (HTTP '+response.status+').';
+    }catch{result.textContent='Pengujian gagal. Periksa koneksi backend.';}
+    finally{button.disabled=false;}
+  };
 }
 function renderAccountHealthSummary(){
   const users=window.masterUsers||[], teachers=users.filter(u=>u.role==='guru');
@@ -1893,7 +1905,7 @@ function renderAccountHealthSummary(){
     ['Siswa aktif tanpa akses',students.filter(s=>s.active!==false&&!s.accessExists).length],
     ['Akses tanpa master siswa',[...access.keys()].filter(n=>!nisSet.has(n)).length]
   ];
-  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><p class="demo-note">Audit profil Firestore saja. Status Firebase Authentication belum diperiksa. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div></div>';
+  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><button type="button" id="firebaseHealthTest">Uji Koneksi Firebase</button><p id="firebaseHealthResult" role="status">Belum diuji</p><p class="demo-note">Audit profil Firestore saja. Status Firebase Authentication belum diperiksa. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div></div>';
 }
 function setMasterTab(tab){
   const valid=['students','teachers','classes','calendar','operations','periods','audit'];
