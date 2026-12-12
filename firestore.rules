@@ -6,7 +6,7 @@ service cloud.firestore {
     function userDoc(){ return get(/databases/$(database)/documents/users/$(request.auth.uid)); }
     function activeUser(){ return hasUser() && userDoc().data.active == true; }
     function isAdmin(){ return activeUser() && userDoc().data.role == 'admin'; }
-    function isTeacher(){ return activeUser() && userDoc().data.role == 'guru'; }
+    function isTeacher(){ return activeUser() && userDoc().data.role == 'guru' && userDoc().data.approved == true; }
     function isStaff(){ return isAdmin() || isTeacher(); }
     function isHomeroom(){ return isTeacher() && userDoc().data.isHomeroom == true; }
     function isTaskStaff(){ return isAdmin() || isHomeroom(); }
