@@ -3,6 +3,14 @@ const {getAuth}=require('firebase-admin/auth');
 const {getFirestore}=require('firebase-admin/firestore');
 module.exports=async function(req,res){
  res.setHeader('Cache-Control','no-store');
+ res.setHeader('Vary','Origin');
+ const origin=req.headers.origin;
+ if(origin==='https://komarudingalasta.github.io'){
+  res.setHeader('Access-Control-Allow-Origin',origin);
+  res.setHeader('Access-Control-Allow-Methods','GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers','Authorization');
+ }
+ if(req.method==='OPTIONS')return res.status(origin==='https://komarudingalasta.github.io'?204:403).end();
  if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({ok:false});}
  const match=/^Bearer (\S+)$/.exec(req.headers.authorization||'');
  if(!match)return res.status(401).json({ok:false});
