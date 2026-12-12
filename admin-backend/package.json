@@ -1,0 +1,11 @@
+{
+  "name": "pakkom-ecotrack-admin",
+  "version": "1.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --check api/health.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

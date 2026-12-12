@@ -1872,6 +1872,18 @@ async function master(){
   <div id="masterTabContent"></div>`;
   bindMasterTabNavigation();
   renderMasterTab();
+  $('#firebaseHealthTest').onclick=async function(){
+    if(state.profile?.role!=='admin'||!auth.currentUser)return;
+    const button=this, result=$('#firebaseHealthResult');
+    button.disabled=true;result.textContent='Memeriksa koneksi...';
+    try{
+      const token=await auth.currentUser.getIdToken(true);
+      const response=await fetch('https://pakkom-ecotrack-admin.vercel.app/api/firebase-health',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+      const data=await response.json();
+      result.textContent=response.ok&&data.ok===true?'Firebase Authentication dan Firestore terverifikasi.':'Koneksi belum terverifikasi (HTTP '+response.status+').';
+    }catch{result.textContent='Pengujian gagal. Periksa koneksi backend.';}
+    finally{button.disabled=false;}
+  };
 }
 function renderAccountHealthSummary(){
   const users=window.masterUsers||[], teachers=users.filter(u=>u.role==='guru');
@@ -1893,7 +1905,7 @@ function renderAccountHealthSummary(){
     ['Siswa aktif tanpa akses',students.filter(s=>s.active!==false&&!s.accessExists).length],
     ['Akses tanpa master siswa',[...access.keys()].filter(n=>!nisSet.has(n)).length]
   ];
-  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><p class="demo-note">Audit profil Firestore saja. Status Firebase Authentication belum diperiksa. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div></div>';
+  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><button type="button" id="firebaseHealthTest">Uji Koneksi Firebase</button><p id="firebaseHealthResult" role="status">Belum diuji</p><p class="demo-note">Audit profil Firestore saja. Status Firebase Authentication belum diperiksa. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div></div>';
 }
 function setMasterTab(tab){
   const valid=['students','teachers','classes','calendar','operations','periods','audit'];
@@ -2100,7 +2112,9 @@ Data lama tetap disimpan di arsip Admin.`))return;
 
 async function adminResetTeacherPassword(uid){
   if(state.profile.role!=='admin')return;
-  const u=(window.masterUsers||[]).find(x=>x.uid===uid);if(!u)return;
+  const u=(window.masterUsers||[]).find(x=>x.uid===uid);
+  if(!u||u.role!=='guru')return toast('Reset hanya tersedia untuk akun guru yang valid.');
+  if(u.active===false)return toast('Aktifkan kembali akun guru sebelum reset password.');
   const temp='123456';
   if(!confirm(`Reset password akun ${u.loginId} - ${u.name}?\n\nPassword akan kembali menjadi 123456. Pengguna harus segera menggantinya.`))return;
   try{
@@ -2113,7 +2127,7 @@ async function adminResetTeacherPassword(uid){
     toast(`Password ${u.name||u.loginId} berhasil direset`);
   }catch(e){
     console.error(e);
-    toast('Reset gagal: Firebase Spark tidak mendukung Cloud Function reset ini. Gunakan panduan RESET_PASSWORD_SPARK_V9_7_22.md untuk reset aman melalui komputer Admin.',9000);
+    toast('Reset belum terkonfirmasi. Jangan anggap password sudah berubah. Hubungi admin Firebase dan periksa panduan RESET_PASSWORD_SPARK_V9_7_22.md.',9000);
   }
 }
 
@@ -2359,8 +2373,11 @@ $('#studentAccessImport')?.addEventListener('change',async e=>{
     const master=new Map(state.students.map(st=>[String(st.nis||st.id||'').trim(),st]));
     let skipped=0;
     const normalized=[];
+    const seenStudentNis=new Set();
     for(const r of rows){
       const nis=String(r.NIS||r.nis||'').trim();
+      if(!nis||seenStudentNis.has(nis)){skipped++;continue;}
+      seenStudentNis.add(nis);
       const password=String(r.Password||r.password||nis).trim();
       const active=['ya','y','yes','1','true','aktif'].includes(String(r.Aktif||r.aktif||'YA').trim().toLowerCase());
       const loginEnabled=active && !['nonaktif','tidak','tidak aktif','0','false','off'].includes(String(r.Login||r.login||'AKTIF').trim().toLowerCase());
@@ -2371,9 +2388,9 @@ $('#studentAccessImport')?.addEventListener('change',async e=>{
     if(!normalized.length)throw new Error('Tidak ada baris akses yang cocok dengan master siswa.');
     openImportPreview('Preview Akses Login Siswa',normalized.map(x=>[x.nis,x.name,x.classId,x.active?'Aktif':'Tidak Aktif',x.loginEnabled?'Aktif Login':'Nonaktif Login']),['NIS','Nama','Kelas','Status Siswa','Akses Login'],skipped,async()=>{
       const now=new Date().toISOString();
-      for(let i=0;i<normalized.length;i+=350){
+      for(let i=0;i<normalized.length;i+=200){
         const batch=writeBatch(db);
-        normalized.slice(i,i+350).forEach(x=>{
+        normalized.slice(i,i+200).forEach(x=>{
           batch.set(doc(db,'studentAccess',x.nis),{nis:x.nis,studentId:x.studentId,name:x.name,classId:x.classId,passwordHash:x.passwordHash,active:x.active,loginEnabled:x.loginEnabled,updatedAt:now,updatedByUid:state.user.uid},{merge:true});
           batch.set(doc(db,'students',x.studentId),{loginEnabled:x.loginEnabled,loginUpdatedAt:now},{merge:true});
         });

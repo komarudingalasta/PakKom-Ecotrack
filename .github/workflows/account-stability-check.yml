@@ -26,5 +26,8 @@ jobs:
           assert(version);
           assert(html.includes('main.js?v='+version[1]));
           assert(html.includes('>v'+version[1]+'</span>'));
+          assert(js.includes('seenStudentNis.has(nis)'));
+          assert(js.includes('normalized.slice(i,i+200)'));
+          assert(!js.includes('normalized.slice(i,i+350)'));
           console.log('Static account stability checks passed');
           NODE
