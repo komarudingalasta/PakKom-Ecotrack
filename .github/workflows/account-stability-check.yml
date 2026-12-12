@@ -42,5 +42,9 @@ jobs:
           assert(js.includes('exportMasterBackup'));
           assert(js.includes("scope:'master-only'"));
           assert(js.includes("if(btn.dataset.masterTab!==state.masterTab)"));
+          assert(js.includes('exportHistoryBackup'));
+          assert(js.includes("scope:'environment-history'"));
+          assert(js.includes('limit(1001)'));
+          assert(js.includes('mismatchedAccess'));
           console.log('Static account stability checks passed');
           NODE
