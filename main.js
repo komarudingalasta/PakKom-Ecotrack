@@ -2061,7 +2061,7 @@ async function deleteSelectedStudents(){
   const ids=[...(window.selectedStudentIds||[])]; if(!ids.length)return;
   const sample=ids.slice(0,3).map(id=>state.students.find(s=>s.id===id)?.name||id).join(', ');
   if(!confirm(`Hapus ${ids.length} siswa dari master?${sample?`\nContoh: ${sample}${ids.length>3?', ...':''}`:''}\nRiwayat pendataan lama tetap tersimpan.`))return;
-  try{for(let i=0;i<ids.length;i+=400){const batch=writeBatch(db);ids.slice(i,i+400).forEach(id=>batch.delete(doc(db,'students',id)));await batch.commit();}window.selectedStudentIds=new Set();toast(`${ids.length} siswa berhasil dihapus`);await master();}catch(e){console.error(e);toast('Gagal menghapus beberapa siswa');}
+  try{for(let i=0;i<ids.length;i+=200){const batch=writeBatch(db);ids.slice(i,i+200).forEach(id=>{const st=state.students.find(x=>x.id===id);if(!st)return;const nis=String(st.nis||st.id).trim();batch.delete(doc(db,'students',id));if(nis)batch.delete(doc(db,'studentAccess',nis));});await batch.commit();}window.selectedStudentIds=new Set();toast(`${ids.length} siswa berhasil dihapus`);await master();}catch(e){console.error(e);toast('Gagal menghapus beberapa siswa');}
 }
 
 function classSortKey(c){const m=String(c||'').toUpperCase().match(/^(\d+)\s*([A-Z]+)$/);return m?Number(m[1])*1000+m[2].split('').reduce((n,ch)=>n*26+(ch.charCodeAt(0)-64),0):999999}
@@ -2230,7 +2230,7 @@ async function rejectTeacher(uid){
 async function deleteStudentMaster(id){
   const st=state.students.find(x=>x.id===id); if(!st)return;
   if(!confirm(`Hapus siswa ${st.name} (${st.nis||st.id}) dari master? Riwayat pendataan lama tetap tersimpan.`))return;
-  try{await deleteDoc(doc(db,'students',id));toast('Siswa dihapus dari master');await master();}catch(e){console.error(e);toast('Gagal menghapus siswa');}
+  try{const batch=writeBatch(db);batch.delete(doc(db,'students',id));const nis=String(st.nis||st.id).trim();if(nis)batch.delete(doc(db,'studentAccess',nis));await batch.commit();toast('Siswa dan akses login dihapus dari master');await master();}catch(e){console.error(e);toast('Gagal menghapus siswa');}
 }
 async function deleteClassMaster(classId){
   const studentsInClass=state.students.filter(s=>s.classId===classId);
