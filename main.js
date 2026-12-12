@@ -1907,7 +1907,15 @@ async function master(){
         if(ids.some(id=>typeof id!=='string'||!id.trim())||new Set(ids).size!==ids.length)throw Error('Identitas kosong atau ganda: '+key);
       }
       if(state.profile?.role!=='admin')return;
-      result.textContent='Struktur dasar valid: '+keys.map(k=>k+' '+data[k].length).join(', ')+'. Belum ada data yang dipulihkan.';
+      let preview='';
+      if(data.scope==='master-only'){
+        const current={classes:new Set(state.classes||[]),students:new Set((state.students||[]).map(st=>st.id)),teachers:new Set((window.masterUsers||[]).filter(u=>u.role==='guru').map(u=>u.uid))};
+        preview=' Perbandingan dengan data master yang dimuat: '+keys.map(k=>{
+          const existing=data[k].filter(x=>current[k].has(k==='classes'?x:k==='teachers'?x.uid:x.id)).length;
+          return k+': '+existing+' ID sudah ada, '+(data[k].length-existing)+' ID belum ada';
+        }).join('; ')+'.';
+      }
+      result.textContent='Struktur dasar valid: '+keys.map(k=>k+' '+data[k].length).join(', ')+'.'+preview+' Belum ada data yang dipulihkan.';
     }catch(error){result.textContent='Validasi gagal: '+error.message;}
   };
   $('#exportHistoryBackup').onclick=async function(){
