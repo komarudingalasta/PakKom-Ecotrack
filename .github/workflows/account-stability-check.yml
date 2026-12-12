@@ -46,5 +46,9 @@ jobs:
           assert(js.includes("scope:'environment-history'"));
           assert(js.includes('limit(1001)'));
           assert(js.includes('mismatchedAccess'));
+          assert(js.includes('validateBackupFile'));
+          assert(js.includes('backupValidationResult'));
+          assert(js.includes('file.size>20*1024*1024'));
+          assert(js.includes('invalidHomeroomClasses'));
           console.log('Static account stability checks passed');
           NODE
