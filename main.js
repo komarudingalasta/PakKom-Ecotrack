@@ -2359,8 +2359,11 @@ $('#studentAccessImport')?.addEventListener('change',async e=>{
     const master=new Map(state.students.map(st=>[String(st.nis||st.id||'').trim(),st]));
     let skipped=0;
     const normalized=[];
+    const seenStudentNis=new Set();
     for(const r of rows){
       const nis=String(r.NIS||r.nis||'').trim();
+      if(!nis||seenStudentNis.has(nis)){skipped++;continue;}
+      seenStudentNis.add(nis);
       const password=String(r.Password||r.password||nis).trim();
       const active=['ya','y','yes','1','true','aktif'].includes(String(r.Aktif||r.aktif||'YA').trim().toLowerCase());
       const loginEnabled=active && !['nonaktif','tidak','tidak aktif','0','false','off'].includes(String(r.Login||r.login||'AKTIF').trim().toLowerCase());
@@ -2371,9 +2374,9 @@ $('#studentAccessImport')?.addEventListener('change',async e=>{
     if(!normalized.length)throw new Error('Tidak ada baris akses yang cocok dengan master siswa.');
     openImportPreview('Preview Akses Login Siswa',normalized.map(x=>[x.nis,x.name,x.classId,x.active?'Aktif':'Tidak Aktif',x.loginEnabled?'Aktif Login':'Nonaktif Login']),['NIS','Nama','Kelas','Status Siswa','Akses Login'],skipped,async()=>{
       const now=new Date().toISOString();
-      for(let i=0;i<normalized.length;i+=350){
+      for(let i=0;i<normalized.length;i+=200){
         const batch=writeBatch(db);
-        normalized.slice(i,i+350).forEach(x=>{
+        normalized.slice(i,i+200).forEach(x=>{
           batch.set(doc(db,'studentAccess',x.nis),{nis:x.nis,studentId:x.studentId,name:x.name,classId:x.classId,passwordHash:x.passwordHash,active:x.active,loginEnabled:x.loginEnabled,updatedAt:now,updatedByUid:state.user.uid},{merge:true});
           batch.set(doc(db,'students',x.studentId),{loginEnabled:x.loginEnabled,loginUpdatedAt:now},{merge:true});
         });
