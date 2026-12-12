@@ -285,7 +285,7 @@ function openRegisterModal(){
   const modal=$('#registerModal');
   $('#regClass').innerHTML=classesDefault.map(c=>`<option value="${c}">${c}</option>`).join('');
   $('#regType').value='guru'; $('#regClassWrap').classList.add('hidden');
-  $('#regLoginId').value=''; $('#regName').value=''; $('#regPassword').value=''; $('#regPassword2').value='';
+  $('#regLoginId').value=''; $('#regName').value=''; 
   modal.classList.remove('hidden');
 }
 function closeRegisterModal(){ $('#registerModal').classList.add('hidden'); }
@@ -294,11 +294,11 @@ $('#registerClose').onclick=closeRegisterModal; $('#registerCancel').onclick=clo
 $('#regType').onchange=()=>$('#regClassWrap').classList.toggle('hidden',$('#regType').value!=='wali');
 $('#registerSubmit').onclick=async()=>{
   const loginId=$('#regLoginId').value.trim().toUpperCase(), name=$('#regName').value.trim(), type=$('#regType').value;
-  const homeroomClass=type==='wali'?$('#regClass').value:''; const password=$('#regPassword').value, password2=$('#regPassword2').value;
+  const homeroomClass=type==='wali'?$('#regClass').value:''; const password='123456';
   if(!loginId||loginId==='ADMIN'||!name)return toast('NIP Guru dan nama wajib diisi.');
   if(!/^[A-Z0-9._-]{2,30}$/.test(loginId))return toast('NIP Guru hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.');
   if(password.length<6)return toast('Password minimal 6 karakter.');
-  if(password!==password2)return toast('Ulangi password belum sama.');
+
   const btn=$('#registerSubmit'); btn.disabled=true; btn.textContent='Mengirim...';
   let secondary=null;
   try{
@@ -1868,9 +1868,32 @@ async function master(){
     <button type="button" class="master-tab ${state.masterTab==='periods'?'active':''}" data-master-tab="periods">📊 Periode Analisis</button>
     <button type="button" class="master-tab ${state.masterTab==='audit'?'active':''}" data-master-tab="audit">🕒 Riwayat</button>
   </div>
+  ${renderAccountHealthSummary()}
   <div id="masterTabContent"></div>`;
   bindMasterTabNavigation();
   renderMasterTab();
+}
+function renderAccountHealthSummary(){
+  const users=window.masterUsers||[], teachers=users.filter(u=>u.role==='guru');
+  const ids=new Map(), classes=new Map();
+  for(const u of teachers){
+    const id=String(u.loginId||'').trim().toUpperCase();
+    if(id)ids.set(id,(ids.get(id)||0)+1);
+    if(u.active===true&&u.approved===true&&u.isHomeroom===true&&u.homeroomClass){
+      const c=String(u.homeroomClass).trim().toUpperCase();classes.set(c,(classes.get(c)||0)+1);
+    }
+  }
+  const students=state.students||[], access=window.studentAccessByNis||new Map();
+  const nisSet=new Set(students.map(s=>String(s.nis||s.id||'').trim()));
+  const metrics=[
+    ['NIP guru ganda',[...ids.values()].filter(n=>n>1).length],
+    ['Profil guru tidak lengkap',teachers.filter(u=>!String(u.name||'').trim()||!String(u.loginId||'').trim()).length],
+    ['Kelas dengan wali aktif ganda',[...classes.values()].filter(n=>n>1).length],
+    ['Wali tanpa kelas',teachers.filter(u=>u.isHomeroom===true&&!String(u.homeroomClass||'').trim()).length],
+    ['Siswa aktif tanpa akses',students.filter(s=>s.active!==false&&!s.accessExists).length],
+    ['Akses tanpa master siswa',[...access.keys()].filter(n=>!nisSet.has(n)).length]
+  ];
+  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><p class="demo-note">Audit profil Firestore saja. Status Firebase Authentication belum diperiksa. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div></div>';
 }
 function setMasterTab(tab){
   const valid=['students','teachers','classes','calendar','operations','periods','audit'];
@@ -2038,7 +2061,7 @@ async function deleteSelectedStudents(){
   const ids=[...(window.selectedStudentIds||[])]; if(!ids.length)return;
   const sample=ids.slice(0,3).map(id=>state.students.find(s=>s.id===id)?.name||id).join(', ');
   if(!confirm(`Hapus ${ids.length} siswa dari master?${sample?`\nContoh: ${sample}${ids.length>3?', ...':''}`:''}\nRiwayat pendataan lama tetap tersimpan.`))return;
-  try{for(let i=0;i<ids.length;i+=400){const batch=writeBatch(db);ids.slice(i,i+400).forEach(id=>batch.delete(doc(db,'students',id)));await batch.commit();}window.selectedStudentIds=new Set();toast(`${ids.length} siswa berhasil dihapus`);await master();}catch(e){console.error(e);toast('Gagal menghapus beberapa siswa');}
+  try{for(let i=0;i<ids.length;i+=200){const batch=writeBatch(db);ids.slice(i,i+200).forEach(id=>{const st=state.students.find(x=>x.id===id);if(!st)return;const nis=String(st.nis||st.id).trim();batch.delete(doc(db,'students',id));if(nis)batch.delete(doc(db,'studentAccess',nis));});await batch.commit();}window.selectedStudentIds=new Set();toast(`${ids.length} siswa berhasil dihapus`);await master();}catch(e){console.error(e);toast('Gagal menghapus beberapa siswa');}
 }
 
 function classSortKey(c){const m=String(c||'').toUpperCase().match(/^(\d+)\s*([A-Z]+)$/);return m?Number(m[1])*1000+m[2].split('').reduce((n,ch)=>n*26+(ch.charCodeAt(0)-64),0):999999}
@@ -2046,7 +2069,7 @@ function renderTeacherMasterTable(){
  const target=$('#teacherTable');if(!target)return;const q=String($('#teacherSearch')?.value||'').trim().toLowerCase(),type=$('#teacherTypeFilter')?.value||'',status=$('#teacherStatusFilter')?.value||'',sort=$('#teacherSort')?.value||'class';
  const rows=(window.masterUsers||[]).filter(u=>u.role==='guru'&&u.approved!==false).filter(u=>(!q||String(u.loginId||'').toLowerCase().includes(q)||String(u.name||'').toLowerCase().includes(q))&&(!type||(type==='wali'?u.isHomeroom===true:u.isHomeroom!==true))&&(!status||(status==='aktif'?u.active!==false:u.active===false))).sort((a,b)=>{const aw=a.isHomeroom===true,bw=b.isHomeroom===true;if(aw!==bw)return aw?-1:1;if(sort==='class'&&aw&&bw){const d=classSortKey(a.homeroomClass)-classSortKey(b.homeroomClass);if(d)return d}const n=(a.name||'').localeCompare(b.name||'','id',{sensitivity:'base'});return sort==='za'?-n:n});
  const wc=rows.filter(x=>x.isHomeroom).length,gc=rows.length-wc;
- target.innerHTML=`<div class="teacher-list-summary"><span><b>${wc}</b> Wali Kelas</span><span><b>${gc}</b> Guru</span></div><div class="table-wrap"><table class="student-master"><thead><tr><th>NIP Guru</th><th>Nama</th><th>Jenis</th><th>Kelas Wali</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${rows.map((u,i)=>`${i===wc&&gc?'<tr class="teacher-divider"><td colspan="6">Guru</td></tr>':''}<tr><td><b>${esc(u.loginId||'-')}</b></td><td>${esc(u.name||'-')}</td><td><span class="badge ${u.isHomeroom?'ok':'neutral'}">${u.isHomeroom?'Wali Kelas':'Guru'}</span></td><td>${u.isHomeroom?esc(u.homeroomClass||'-'):'-'}</td><td><span class="badge ${u.active===false?'warn':'ok'}">${u.active===false?'Nonaktif':'Aktif'}</span></td><td><div class="row-actions"><button class="btn-mini edit" data-edit-teacher="${esc(u.uid)}">Edit</button><button class="btn-mini" data-reset-password="${esc(u.uid)}">Reset Password</button><button class="btn-mini danger" data-delete-teacher="${esc(u.uid)}">Hapus Akun</button></div></td></tr>`).join('')||'<tr><td colspan="6"><div class="empty">Belum ada akun guru.</div></td></tr>'}</tbody></table></div>`;
+ target.innerHTML=`<div class="teacher-list-summary"><span><b>${wc}</b> Wali Kelas</span><span><b>${gc}</b> Guru</span></div><div class="table-wrap"><table class="student-master"><thead><tr><th>NIP Guru</th><th>Nama</th><th>Jenis</th><th>Kelas Wali</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${rows.map((u,i)=>`${i===wc&&gc?'<tr class="teacher-divider"><td colspan="6">Guru</td></tr>':''}<tr><td><b>${esc(u.loginId||'-')}</b></td><td>${esc(u.name||'-')}</td><td><span class="badge ${u.isHomeroom?'ok':'neutral'}">${u.isHomeroom?'Wali Kelas':'Guru'}</span></td><td>${u.isHomeroom?esc(u.homeroomClass||'-'):'-'}</td><td><span class="badge ${u.active===false?'warn':'ok'}">${u.active===false?'Nonaktif':'Aktif'}</span></td><td><div class="row-actions"><button class="btn-mini edit" data-edit-teacher="${esc(u.uid)}">Edit</button><button class="btn-mini" data-reset-password="${esc(u.uid)}">Reset Password</button><button class="btn-mini danger" data-delete-teacher="${esc(u.uid)}" ${u.active===false?"disabled":""}>Nonaktifkan</button></div></td></tr>`).join('')||'<tr><td colspan="6"><div class="empty">Belum ada akun guru.</div></td></tr>'}</tbody></table></div>`;
  document.querySelectorAll('[data-edit-teacher]').forEach(b=>b.onclick=()=>editTeacherProfile(b.dataset.editTeacher));document.querySelectorAll('[data-reset-password]').forEach(b=>b.onclick=()=>adminResetTeacherPassword(b.dataset.resetPassword));
   document.querySelectorAll('[data-delete-teacher]').forEach(b=>b.onclick=()=>deleteTeacherAccount(b.dataset.deleteTeacher));
 }
@@ -2078,10 +2101,8 @@ Data lama tetap disimpan di arsip Admin.`))return;
 async function adminResetTeacherPassword(uid){
   if(state.profile.role!=='admin')return;
   const u=(window.masterUsers||[]).find(x=>x.uid===uid);if(!u)return;
-  const temp=prompt(`Masukkan password baru sementara untuk ${u.name||u.loginId}.\nMinimal 6 karakter.`);
-  if(temp===null)return;
-  if(temp.length<6)return toast('Password minimal 6 karakter');
-  if(!confirm(`Reset password akun ${u.loginId} - ${u.name}?\n\nPengguna harus memakai password baru ini untuk login.`))return;
+  const temp='123456';
+  if(!confirm(`Reset password akun ${u.loginId} - ${u.name}?\n\nPassword akan kembali menjadi 123456. Pengguna harus segera menggantinya.`))return;
   try{
     const token=await auth.currentUser.getIdToken(true);
     const url=`https://us-central1-${cfg.projectId}.cloudfunctions.net/adminResetTeacherPassword`;
@@ -2097,21 +2118,18 @@ async function adminResetTeacherPassword(uid){
 }
 
 async function deleteTeacherAccount(uid){
+  if(state.profile?.role!=='admin')return;
   const u=(window.masterUsers||[]).find(x=>x.uid===uid);
-  if(!u) return;
-  if(u.role==='admin') return toast('Akun Administrator tidak dapat dihapus dari menu ini.');
-  const label=u.isHomeroom?`Wali Kelas ${u.homeroomClass||''}`:'Guru';
-  const ok=confirm(`Hapus akun ${label} ${u.name||u.loginId||''}?\n\nAkses PakKom Eco Track akan langsung dicabut.`);
-  if(!ok) return;
+  if(!u||u.role!=='guru')return toast('Hanya akun guru yang dapat dinonaktifkan.');
+  if(!confirm('Nonaktifkan akun '+(u.name||u.loginId)+'? Riwayat dan identitas akun tetap tersimpan.'))return;
   try{
-    await deleteDoc(doc(db,'users',uid));
-    toast(`Akun ${u.name||u.loginId||''} berhasil dihapus.`);
+    await setDoc(doc(db,'users',uid),{active:false,updatedAt:new Date().toISOString()},{merge:true});
+    await addAdminAudit('DEACTIVATE_TEACHER',{uid,loginId:u.loginId});
+    toast('Akses EcoTrack dinonaktifkan. Akun Authentication tetap tersimpan.');
     await master();
-  }catch(e){
-    console.error(e);
-    toast('Gagal menghapus akun guru.');
-  }
+  }catch(e){console.error(e);toast('Gagal menyelesaikan penonaktifan. Periksa status akun.');}
 }
+
 
 function renderPendingApprovals(){
   const target=$('#pendingApprovals'); if(!target)return;
@@ -2212,14 +2230,14 @@ async function rejectTeacher(uid){
 async function deleteStudentMaster(id){
   const st=state.students.find(x=>x.id===id); if(!st)return;
   if(!confirm(`Hapus siswa ${st.name} (${st.nis||st.id}) dari master? Riwayat pendataan lama tetap tersimpan.`))return;
-  try{await deleteDoc(doc(db,'students',id));toast('Siswa dihapus dari master');await master();}catch(e){console.error(e);toast('Gagal menghapus siswa');}
+  try{const batch=writeBatch(db);batch.delete(doc(db,'students',id));const nis=String(st.nis||st.id).trim();if(nis)batch.delete(doc(db,'studentAccess',nis));await batch.commit();toast('Siswa dan akses login dihapus dari master');await master();}catch(e){console.error(e);toast('Gagal menghapus siswa');}
 }
 async function deleteClassMaster(classId){
   const studentsInClass=state.students.filter(s=>s.classId===classId);
   const homerooms=(window.masterUsers||[]).filter(u=>u.role==='guru'&&u.isHomeroom===true&&u.homeroomClass===classId);
   if(!confirm(`Hapus kelas ${classId}?\n\n${studentsInClass.length} siswa di kelas ini akan ikut dihapus dari master.${homerooms.length?`\n${homerooms.length} wali kelas akan diubah menjadi Guru biasa.`:''}\n\nRiwayat pendataan lama tetap tersimpan.`))return;
   try{
-    for(let i=0;i<studentsInClass.length;i+=350){const batch=writeBatch(db);studentsInClass.slice(i,i+350).forEach(st=>batch.delete(doc(db,'students',st.id)));await batch.commit();}
+    for(let i=0;i<studentsInClass.length;i+=200){const batch=writeBatch(db);studentsInClass.slice(i,i+200).forEach(st=>{const nis=String(st.nis||st.id).trim();batch.delete(doc(db,'students',st.id));if(nis)batch.delete(doc(db,'studentAccess',nis));});await batch.commit();}
     for(let i=0;i<homerooms.length;i+=350){const batch=writeBatch(db);homerooms.slice(i,i+350).forEach(u=>batch.set(doc(db,'users',u.uid),{isHomeroom:false,homeroomClass:'',updatedAt:new Date().toISOString()},{merge:true}));await batch.commit();}
     await deleteDoc(doc(db,'classes',classId)); await refreshCore(); toast(`Kelas ${classId} dan ${studentsInClass.length} siswa berhasil dihapus`); await master();
   }catch(e){console.error(e);toast('Gagal menghapus kelas dan siswa');}
@@ -2420,7 +2438,7 @@ $('#teacherImport').addEventListener('change',async e=>{
   try{
     const buf=await f.arrayBuffer(), wb=XLSX.read(buf), sheet=wb.Sheets['Guru']||wb.Sheets[wb.SheetNames[0]], rows=XLSX.utils.sheet_to_json(sheet,{defval:''});
     let skipped=0;
-    const normalized=rows.map(r=>{const loginId=String(r['NIP Guru']||r.ID||r.loginId||'').trim().toUpperCase(),name=String(r.Nama||r.nama||'').trim(),password=String(r['Password Awal']||r.Password||r.password||'123456').trim()||'123456',jenis=String(r.Jenis||r.jenis||'Guru').trim().toLowerCase(),homeroomClass=String(r['Kelas Wali']||r.KelasWali||r.homeroomClass||'').trim().toUpperCase(),active=!['nonaktif','tidak aktif','0','false'].includes(String(r.Status||r.status||'Aktif').trim().toLowerCase());return {loginId,name,password,isHomeroom:jenis.includes('wali'),homeroomClass,active};}).filter(r=>{const ok=r.loginId&&r.name&&r.loginId!=='ADMIN'&&r.password.length>=6&&(!r.isHomeroom||r.homeroomClass);if(!ok)skipped++;return ok;});
+    const normalized=rows.map(r=>{const loginId=String(r['NIP Guru']||r.ID||r.loginId||'').trim().toUpperCase(),name=String(r.Nama||r.nama||'').trim(),password='123456',jenis=String(r.Jenis||r.jenis||'Guru').trim().toLowerCase(),homeroomClass=String(r['Kelas Wali']||r.KelasWali||r.homeroomClass||'').trim().toUpperCase(),active=!['nonaktif','tidak aktif','0','false'].includes(String(r.Status||r.status||'Aktif').trim().toLowerCase());return {loginId,name,password,isHomeroom:jenis.includes('wali'),homeroomClass,active};}).filter(r=>{const ok=r.loginId&&r.name&&r.loginId!=='ADMIN'&&r.password.length>=6&&(!r.isHomeroom||r.homeroomClass);if(!ok)skipped++;return ok;});
     if(!normalized.length)throw new Error('Tidak ada akun guru valid');
     window.pendingTeacherImport=normalized;
     openImportPreview('Preview Import Akun Guru',normalized.map(x=>[x.loginId,x.name,x.isHomeroom?'Wali Kelas':'Guru',x.isHomeroom?x.homeroomClass:'-',x.active?'Aktif':'Nonaktif']),['NIP Guru','Nama','Jenis','Kelas Wali','Status'],skipped,()=>commitTeacherImport(e));
@@ -2430,9 +2448,13 @@ async function commitTeacherImport(e){
   const normalized=window.pendingTeacherImport||[];
   const existingSnap=await getDocs(collection(db,'users')), existingById=new Map(existingSnap.docs.map(d=>[String(d.data().loginId||'').toUpperCase(),{uid:d.id,...d.data()}]));
   let created=0,updated=0,failed=0;
+  const seenNip=new Set();
   for(const t of normalized){
+    if(seenNip.has(t.loginId)||!/^[A-Z0-9._-]{2,30}$/.test(t.loginId)){failed++;continue;}
+    seenNip.add(t.loginId);
     if(t.isHomeroom){const clash=(window.masterUsers||[]).find(x=>x.role==='guru'&&x.active!==false&&x.approved!==false&&x.isHomeroom===true&&x.homeroomClass===t.homeroomClass&&String(x.loginId||'').toUpperCase()!==t.loginId);if(clash){failed++;continue;}}
     const existing=existingById.get(t.loginId);
+    if(existing&&existing.role!=='guru'){failed++;continue;}
     if(existing){await setDoc(doc(db,'users',existing.uid),{name:t.name,role:'guru',approved:true,active:t.active,rejected:false,isHomeroom:t.isHomeroom,homeroomClass:t.isHomeroom?t.homeroomClass:'',updatedAt:new Date().toISOString()},{merge:true});updated++;continue;}
     let secondary=null;
     try{secondary=initializeApp(cfg,`teacher-import-${Date.now()}-${Math.random()}`);const secondaryAuth=getAuth(secondary);const cred=await createUserWithEmailAndPassword(secondaryAuth,loginEmail(t.loginId),t.password);await setDoc(doc(db,'users',cred.user.uid),{loginId:t.loginId,name:t.name,role:'guru',approved:true,active:t.active,rejected:false,isHomeroom:t.isHomeroom,homeroomClass:t.isHomeroom?t.homeroomClass:'',createdAt:new Date().toISOString()});await signOut(secondaryAuth);created++;}catch(err){console.error('Gagal import guru',t.loginId,err);failed++;}finally{if(secondary)await deleteApp(secondary).catch(()=>{});}
@@ -2475,12 +2497,12 @@ async function seedClasses(){
   }catch(e){console.error(e);toast('Gagal menyinkronkan kelas')}
 }
 async function addTeacherPrompt(){
-  const loginId=prompt('NIP Guru (contoh G001):'); if(!loginId)return;
+  const loginId=(prompt('NIP Guru (contoh G001):')||'').trim().toUpperCase(); if(!loginId)return; if(loginId==='ADMIN'||!/^[A-Z0-9._-]{2,30}$/.test(loginId))return toast('NIP Guru tidak valid.'); if((window.masterUsers||[]).some(u=>String(u.loginId||'').toUpperCase()===loginId))return toast('NIP Guru sudah digunakan.');
   const name=prompt('Nama Guru:'); if(!name)return;
   const isHomeroom=confirm('Apakah guru ini WALI KELAS? Klik OK untuk Wali Kelas, Batal untuk Guru.');
   let homeroomClass='';
   if(isHomeroom){homeroomClass=(prompt('Kelas wali (contoh 7A):')||'').trim().toUpperCase();if(!homeroomClass)return toast('Kelas wali wajib diisi'); const clash=(window.masterUsers||[]).find(x=>x.role==='guru'&&x.active!==false&&x.isHomeroom===true&&x.homeroomClass===homeroomClass);if(clash)return toast(`${homeroomClass} sudah memiliki wali kelas: ${clash.name}`);}
-  const password=prompt('Password awal (minimal 6 karakter):','123456'); if(!password||password.length<6)return toast('Password minimal 6 karakter');
+  const password='123456';
   let secondary=null;
   try{
     secondary=initializeApp(cfg,`teacher-${Date.now()}`); const secondaryAuth=getAuth(secondary);
