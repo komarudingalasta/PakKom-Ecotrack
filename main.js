@@ -2615,21 +2615,27 @@ async function seedClasses(){
     master();
   }catch(e){console.error(e);toast('Gagal menyinkronkan kelas')}
 }
+let teacherCreationInProgress=false;
 async function addTeacherPrompt(){
+  if(state.profile?.role!=='admin'||!auth.currentUser||teacherCreationInProgress)return;
   const loginId=(prompt('NIP Guru (contoh G001):')||'').trim().toUpperCase(); if(!loginId)return; if(loginId==='ADMIN'||!/^[A-Z0-9._-]{2,30}$/.test(loginId))return toast('NIP Guru tidak valid.'); if((window.masterUsers||[]).some(u=>String(u.loginId||'').toUpperCase()===loginId))return toast('NIP Guru sudah digunakan.');
-  const name=prompt('Nama Guru:'); if(!name)return;
+  const name=prompt('Nama Guru:'); if(!name||!name.trim())return;
   const isHomeroom=confirm('Apakah guru ini WALI KELAS? Klik OK untuk Wali Kelas, Batal untuk Guru.');
   let homeroomClass='';
-  if(isHomeroom){homeroomClass=(prompt('Kelas wali (contoh 7A):')||'').trim().toUpperCase();if(!homeroomClass)return toast('Kelas wali wajib diisi'); const clash=(window.masterUsers||[]).find(x=>x.role==='guru'&&x.active!==false&&x.isHomeroom===true&&x.homeroomClass===homeroomClass);if(clash)return toast(`${homeroomClass} sudah memiliki wali kelas: ${clash.name}`);}
+  if(isHomeroom){homeroomClass=(prompt('Kelas wali (contoh 7A):')||'').trim().toUpperCase();if(!homeroomClass||!state.classes.includes(homeroomClass))return toast('Pilih kelas wali yang terdaftar dan aktif.'); const clash=(window.masterUsers||[]).find(x=>x.role==='guru'&&x.active!==false&&x.isHomeroom===true&&x.homeroomClass===homeroomClass);if(clash)return toast(`${homeroomClass} sudah memiliki wali kelas: ${clash.name}`);}
   const password='123456';
-  let secondary=null;
+  if((state.students||[]).some(st=>String(st.nis||st.id||'').trim().toUpperCase()===loginId))return toast('NIP bertabrakan dengan NIS siswa.');
+  teacherCreationInProgress=true;
+  let secondary=null,createdUid=null,profileSaved=false;
   try{
     secondary=initializeApp(cfg,`teacher-${Date.now()}`); const secondaryAuth=getAuth(secondary);
     const cred=await createUserWithEmailAndPassword(secondaryAuth,loginEmail(loginId),password);
+    createdUid=cred.user.uid;
     await setDoc(doc(db,'users',cred.user.uid),{loginId:loginId.trim().toUpperCase(),name:name.trim(),role:'guru',approved:true,active:true,rejected:false,isHomeroom,homeroomClass:isHomeroom?homeroomClass:'',createdAt:new Date().toISOString()});
+    profileSaved=true;
     await signOut(secondaryAuth); toast(`Akun ${loginId.toUpperCase()} berhasil dibuat`); master();
-  }catch(e){console.error(e);toast(e.code==='auth/email-already-in-use'?'NIP Guru sudah digunakan':'Gagal membuat akun guru');}
-  finally{if(secondary)await deleteApp(secondary).catch(()=>{})}
+  }catch(e){console.error(e);toast(profileSaved?'Akun dan profil tersimpan; penyelesaian sesi perlu diperiksa.':createdUid?'Akun Authentication dibuat tetapi profil belum terkonfirmasi. Jangan buat ulang; periksa Firebase Console.':e.code==='auth/email-already-in-use'?'NIP Guru sudah digunakan':'Gagal membuat akun guru',9000);}
+  finally{if(secondary)await deleteApp(secondary).catch(()=>{});teacherCreationInProgress=false;}
 }
 
 
