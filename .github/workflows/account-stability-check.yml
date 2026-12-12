@@ -1,7 +1,7 @@
 name: Account stability checks
 on:
   push:
-    branches: [v9.7.23-account-stability]
+    branches: [main, 'v1.*', v9.7.23-account-stability]
   pull_request:
 permissions:
   contents: read
@@ -22,6 +22,9 @@ jobs:
           assert(js.includes("existing.role!=='guru'"));
           assert(!js.includes("$('#regPassword')"));
           assert(!html.includes('id="regPassword"'));
-          assert(html.includes('main.js?v=9.7.23'));
+          const version = js.match(/const APP_VERSION='([^']+)'/);
+          assert(version);
+          assert(html.includes('main.js?v='+version[1]));
+          assert(html.includes('>v'+version[1]+'</span>'));
           console.log('Static account stability checks passed');
           NODE
