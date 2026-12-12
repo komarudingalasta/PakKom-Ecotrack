@@ -1847,6 +1847,7 @@ async function master(){
     }
     return;
   }
+  if(state.profile?.role!=='admin'||state.page!=='master')return;
   const accessByNis=new Map(accessSnap.docs.map(d=>[String(d.id),{id:d.id,...d.data()}]));
   state.students=stuSnap.docs.map(d=>{
     const base={id:d.id,...d.data()};
@@ -1880,7 +1881,7 @@ async function master(){
   ${renderAccountHealthSummary()}
   <div id="masterTabContent"></div>`;
   bindMasterTabNavigation();
-  renderMasterTab();
+  setMasterTab(state.masterTab);
   $('#firebaseHealthTest').onclick=async function(){
     if(state.profile?.role!=='admin'||!auth.currentUser)return;
     const button=this, result=$('#firebaseHealthResult');
@@ -1935,7 +1936,7 @@ function setMasterTab(tab){
     const host=$('#masterTabContent');
     if(host)host.innerHTML=`<div class="card"><div class="notice warn-note"><b>Panel tidak dapat ditampilkan.</b><br>${esc(e?.message||String(e))}</div></div>`;
   }
-  document.querySelectorAll('[data-master-tab]').forEach(x=>x.classList.toggle('active',x.dataset.masterTab===state.masterTab));
+  document.querySelectorAll('[data-master-tab]').forEach(x=>{const selected=x.dataset.masterTab===state.masterTab;x.classList.toggle('active',selected);x.setAttribute('aria-pressed',String(selected));});
 }
 function bindMasterTabNavigation(){
   const tabs=document.querySelector('.master-tabs');
