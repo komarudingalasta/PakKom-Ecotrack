@@ -1921,9 +1921,12 @@ async function master(){
         const key=id.trim().toUpperCase(),previous=identities.get(key);
         if(previous&&(previous.role!==role||role!=='siswa'||previous.masterId!==masterId))issues.push('Konflik identitas '+key);
         identities.set(key,{role,masterId});
-        if(!['PROFIL TERPETAKAN','TANPA PROFIL UID'].includes(status))issues.push('Pemetaan bermasalah '+key);
+        if(!['PROFIL TERPETAKAN','TANPA PROFIL UID'].includes(status))issues.push(String(status||'STATUS KOSONG')+' — '+key);
       }
-      result.textContent='Struktur valid: 19 sheet, '+total+' dokumen, '+(mapping.length-1)+' baris pemetaan. Temuan identitas: '+issues.length+(issues.length?' — '+issues.slice(0,10).join('; '):'')+'. Belum dibandingkan dengan Firestore; bukan izin penghapusan akun.';
+      const grouped=new Map();
+      for(const issue of issues)grouped.set(issue,(grouped.get(issue)||0)+1);
+      const summary=[...grouped].sort((a,b)=>b[1]-a[1]).map(([label,n])=>label+' ('+n+')');
+      result.textContent='Struktur valid: 19 sheet, '+total+' dokumen, '+(mapping.length-1)+' baris pemetaan. Temuan identitas: '+issues.length+' dalam '+grouped.size+' kelompok'+(summary.length?' — '+summary.slice(0,20).join('; '):'')+'. Belum dibandingkan dengan Firestore; bukan izin penghapusan akun.';
     }catch(e){if(auth.currentUser?.uid===uid&&state.profile?.role==='admin')result.textContent='Validasi gagal: '+e.message;}
   };
   $('#exportFullExcel').onclick=async function(){
