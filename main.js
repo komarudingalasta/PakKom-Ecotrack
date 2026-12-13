@@ -1921,11 +1921,12 @@ async function master(){
     const redact=(key,value)=>/password|passwd|secret|token|credential|private.?key|api.?key/i.test(key)?undefined:value;
     button.disabled=true;
     try{
-      const wb=XLSX.utils.book_new(),manifest=[['Collection','Jumlah dokumen']];
+      const wb=XLSX.utils.book_new(),manifest=[['Collection','Jumlah dokumen']],identitySources={};
       for(const name of names){
         check();button.textContent='Export '+name+'...';
         const snap=await db.collection(name).limit(10001).get({source:'server'});check();
         if(snap.size>10000)throw Error('Batas export terlampaui: '+name);
+        if(['users','students','studentAccess'].includes(name))identitySources[name]=snap.docs.map(d=>{const x=d.data();return {id:String(d.id),loginId:String(x.loginId??''),nis:String(x.nis??''),role:String(x.role??''),studentId:String(x.studentId??''),classId:String(x.classId??''),active:x.active!==false};});
         const rows=snap.docs.map(d=>{
           const data=JSON.parse(JSON.stringify(d.data(),redact));
           const row={DocumentID:String(d.id)};
@@ -1939,6 +1940,22 @@ async function master(){
         XLSX.utils.book_append_sheet(wb,rows.length?XLSX.utils.json_to_sheet(rows):XLSX.utils.aoa_to_sheet([['DocumentID']]),name);
         manifest.push([name,snap.size]);
       }
+      const identityRows=[['Jenis','NIS/NIP','UID profil lama','ID master siswa','Kelas','Status']];
+      const roster=new Map();
+      for(const st of identitySources.students||[]){const key=(st.nis||st.id).trim();if(!roster.has(key))roster.set(key,[]);roster.get(key).push(st);}
+      const linked=new Set();
+      for(const u of identitySources.users||[]){
+        const key=u.loginId.trim();
+        if(u.role==='siswa'){
+          const matches=roster.get(key)||[];
+          const st=matches.length===1?matches[0]:null;
+          if(st)linked.add(st.id);
+          identityRows.push(['siswa',key,u.id,st?.id||'',st?.classId||'',!key?'IDENTITAS KOSONG':matches.length>1?'MASTER GANDA':!st?'MASTER TIDAK ADA':u.studentId&&u.studentId!==st.id?'REFERENSI BERBEDA':'PROFIL TERPETAKAN']);
+        }else identityRows.push([u.role,key,u.id,'','',key?'PROFIL TERPETAKAN':'IDENTITAS KOSONG']);
+      }
+      for(const [key,entries] of roster)for(const st of entries)if(!linked.has(st.id))identityRows.push(['siswa',key,'',st.id,st.classId,entries.length>1?'MASTER GANDA':'TANPA PROFIL UID']);
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(identityRows),'IdentityMapping');
+      manifest.push(['IdentityMapping',identityRows.length-1]);
       manifest.push(['Waktu export',new Date().toISOString()],['Cakupan','17 collection tingkat atas; tanpa kredensial; bukan snapshot atomik']);
       XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(manifest),'Manifest');
       check();XLSX.writeFile(wb,'PakKom_EcoTrack_Full_Data_'+new Date().toISOString().slice(0,10)+'.xlsx');
