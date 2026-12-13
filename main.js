@@ -1923,10 +1923,28 @@ async function master(){
         identities.set(key,{role,masterId});
         if(!['PROFIL TERPETAKAN','TANPA PROFIL UID'].includes(status))issues.push(String(status||'STATUS KOSONG')+' — '+key);
       }
+      const liveStudents=await db.collection('students').get({source:'server'});
+      const liveUsers=await db.collection('users').get({source:'server'});
+      if(auth.currentUser?.uid!==uid||state.profile?.role!=='admin')return;
+      const liveMaps={students:new Map(liveStudents.docs.map(d=>[d.id,d.data()])),users:new Map(liveUsers.docs.map(d=>[d.id,d.data()]))};
+      let missing=0,changed=0,added=0,matched=0;
+      for(const name of ['students','users']){
+        const rows=XLSX.utils.sheet_to_json(wb.Sheets[name],{defval:''});
+        const ids=new Set();
+        for(const row of rows){
+          const id=row.DocumentID;ids.add(id);
+          const current=liveMaps[name].get(id);
+          if(!current){missing++;continue;}
+          const fields=name==='students'?['nis','classId','name']:['loginId','role','studentId','classId','name','homeroomClass'];
+          if(fields.some(k=>String(row['data.'+k]??'')!==String(current[k]??'')))changed++;else matched++;
+        }
+        for(const id of liveMaps[name].keys())if(!ids.has(id))added++;
+      }
+      const comparison=' Perbandingan master/profil server: cocok '+matched+', berbeda '+changed+', tidak ditemukan '+missing+', baru '+added+'.';
       const grouped=new Map();
       for(const issue of issues)grouped.set(issue,(grouped.get(issue)||0)+1);
       const summary=[...grouped].sort((a,b)=>b[1]-a[1]).map(([label,n])=>label+' ('+n+')');
-      result.textContent='Struktur valid: 19 sheet, '+total+' dokumen, '+(mapping.length-1)+' baris pemetaan. Temuan identitas: '+issues.length+' dalam '+grouped.size+' kelompok'+(summary.length?' — '+summary.slice(0,20).join('; '):'')+'. Belum dibandingkan dengan Firestore; bukan izin penghapusan akun.';
+      result.textContent='Struktur valid: 19 sheet, '+total+' dokumen, '+(mapping.length-1)+' baris pemetaan. Temuan identitas: '+issues.length+' dalam '+grouped.size+' kelompok'+(summary.length?' — '+summary.slice(0,20).join('; '):'')+'.'+comparison+' Collection lain belum dibandingkan; bukan izin penghapusan akun.';
     }catch(e){if(auth.currentUser?.uid===uid&&state.profile?.role==='admin')result.textContent='Validasi gagal: '+e.message;}
   };
   $('#exportFullExcel').onclick=async function(){
