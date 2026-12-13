@@ -1885,6 +1885,33 @@ async function master(){
   ${renderAccountHealthSummary()}`;
   bindMasterTabNavigation();
   setMasterTab(state.masterTab);
+  $('#validateFullExcel').onclick=()=>$('#fullExcelInput').click();
+  $('#fullExcelInput').onchange=async function(){
+    const file=this.files?.[0],result=$('#fullExcelValidation');this.value='';
+    if(!file||state.profile?.role!=='admin'||!auth.currentUser||!window.XLSX)return;
+    const uid=auth.currentUser.uid;
+    try{
+      if(file.size>50*1024*1024)throw Error('File melebihi 50 MB.');
+      const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+      const names=['users','students','classes','studentAccess','records','cleanliness','settings','analysisPeriods','analysisPeriodRevisions','auditLogs','recordResetArchive','cleanlinessResetArchive','cocurricularPrograms','assignments','taskGroups','taskSubmissions','taskActivity'];
+      if(!wb.Sheets.Manifest)throw Error('Manifest tidak ditemukan.');
+      const manifest=XLSX.utils.sheet_to_json(wb.Sheets.Manifest,{header:1});
+      const counts=new Map(manifest.slice(1).map(r=>[r[0],r[1]]));
+      let total=0;
+      for(const name of names){
+        if(!wb.Sheets[name])throw Error('Sheet hilang: '+name);
+        const rows=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:''});
+        const col=rows[0]?.indexOf('DocumentID')??-1;
+        if(col<0)throw Error('DocumentID hilang: '+name);
+        const ids=rows.slice(1).map(r=>r[col]);
+        if(ids.some(id=>typeof id!=='string'||!id.trim())||new Set(ids).size!==ids.length)throw Error('ID kosong atau ganda: '+name);
+        if(counts.get(name)!==ids.length)throw Error('Jumlah dokumen berbeda: '+name);
+        total+=ids.length;
+      }
+      if(auth.currentUser?.uid!==uid||state.profile?.role!=='admin')return;
+      result.textContent='Struktur valid: 17 sheet, '+total+' dokumen. Belum dibandingkan dengan Firestore; bukan izin penghapusan akun.';
+    }catch(e){if(auth.currentUser?.uid===uid&&state.profile?.role==='admin')result.textContent='Validasi gagal: '+e.message;}
+  };
   $('#exportFullExcel').onclick=async function(){
     if(state.profile?.role!=='admin'||!auth.currentUser||!window.XLSX)return toast('Admin dan library Excel diperlukan.');
     if(!confirm('Unduh data pribadi sekolah dalam Excel? Simpan secara aman.'))return;
@@ -2035,7 +2062,7 @@ function renderAccountHealthSummary(){
     ['Akses tanpa master siswa',orphanNis.length]
   ];
   const issueTypes=metrics.filter(([,n])=>n>0).length;
-  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><p role="status">'+(issueTypes?issueTypes+' kategori perlu diperiksa':'Tidak ada temuan pada pemeriksaan profil')+'</p><button type="button" id="exportFullExcel">Download Semua Data Excel</button><button type="button" id="exportMasterBackup">Backup Data Master</button> <button type="button" id="exportHistoryBackup">Backup Riwayat</button> <button type="button" id="validateBackupFile">Validasi Backup</button><input type="file" id="backupFileInput" accept=".json,application/json" hidden><p id="backupValidationResult" role="status"></p> <button type="button" id="firebaseHealthTest">Uji Koneksi Firebase</button><p id="firebaseHealthResult" role="status">Belum diuji</p><p class="demo-note">Tabel ini mengaudit profil Firestore, bukan seluruh akun Authentication. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div>'+(mismatchedAccess.length?'<details><summary>Detail akses siswa tidak sesuai master</summary><ul>'+mismatchedAccess.map(st=>'<li>'+esc(String(st.nis||st.id||''))+'</li>').join('')+'</ul></details>':'')+(invalidStudentClasses.length?'<details><summary>Detail kelas siswa tidak terdaftar</summary><ul>'+invalidStudentClasses.map(st=>'<li>'+esc(String(st.nis||st.id||''))+' — '+esc(String(st.classId||'-'))+'</li>').join('')+'</ul></details>':'')+(invalidHomeroomClasses.length?'<details><summary>Detail kelas wali tidak terdaftar</summary><ul>'+invalidHomeroomClasses.map(u=>'<li>'+esc(String(u.loginId||''))+' — '+esc(String(u.homeroomClass||'-'))+'</li>').join('')+'</ul></details>':'')+(orphanNis.length?'<details><summary>Detail akses tanpa master siswa ('+orphanNis.length+')</summary><p>Periksa NIS sebelum melakukan pemulihan.</p><ul>'+orphanNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(sharedLoginIds.length?'<details><summary>Detail benturan identitas login</summary><ul>'+sharedLoginIds.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateStudentNis.length?'<details><summary>Detail NIS ganda</summary><ul>'+duplicateStudentNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateNips.length?'<details><summary>Detail NIP ganda</summary><ul>'+duplicateNips.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(missingAccessNis.length?'<details><summary>Detail siswa aktif tanpa akses</summary><ul>'+missingAccessNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+'</div>';
+  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><p role="status">'+(issueTypes?issueTypes+' kategori perlu diperiksa':'Tidak ada temuan pada pemeriksaan profil')+'</p><button type="button" id="exportFullExcel">Download Semua Data Excel</button><button type="button" id="validateFullExcel">Validasi Excel Lengkap</button><input type="file" id="fullExcelInput" accept=".xlsx" hidden><p id="fullExcelValidation" role="status"></p><button type="button" id="exportMasterBackup">Backup Data Master</button> <button type="button" id="exportHistoryBackup">Backup Riwayat</button> <button type="button" id="validateBackupFile">Validasi Backup</button><input type="file" id="backupFileInput" accept=".json,application/json" hidden><p id="backupValidationResult" role="status"></p> <button type="button" id="firebaseHealthTest">Uji Koneksi Firebase</button><p id="firebaseHealthResult" role="status">Belum diuji</p><p class="demo-note">Tabel ini mengaudit profil Firestore, bukan seluruh akun Authentication. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div>'+(mismatchedAccess.length?'<details><summary>Detail akses siswa tidak sesuai master</summary><ul>'+mismatchedAccess.map(st=>'<li>'+esc(String(st.nis||st.id||''))+'</li>').join('')+'</ul></details>':'')+(invalidStudentClasses.length?'<details><summary>Detail kelas siswa tidak terdaftar</summary><ul>'+invalidStudentClasses.map(st=>'<li>'+esc(String(st.nis||st.id||''))+' — '+esc(String(st.classId||'-'))+'</li>').join('')+'</ul></details>':'')+(invalidHomeroomClasses.length?'<details><summary>Detail kelas wali tidak terdaftar</summary><ul>'+invalidHomeroomClasses.map(u=>'<li>'+esc(String(u.loginId||''))+' — '+esc(String(u.homeroomClass||'-'))+'</li>').join('')+'</ul></details>':'')+(orphanNis.length?'<details><summary>Detail akses tanpa master siswa ('+orphanNis.length+')</summary><p>Periksa NIS sebelum melakukan pemulihan.</p><ul>'+orphanNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(sharedLoginIds.length?'<details><summary>Detail benturan identitas login</summary><ul>'+sharedLoginIds.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateStudentNis.length?'<details><summary>Detail NIS ganda</summary><ul>'+duplicateStudentNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateNips.length?'<details><summary>Detail NIP ganda</summary><ul>'+duplicateNips.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(missingAccessNis.length?'<details><summary>Detail siswa aktif tanpa akses</summary><ul>'+missingAccessNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+'</div>';
 }
 function setMasterTab(tab){
   const valid=['students','teachers','classes','calendar','operations','periods','audit'];
