@@ -1909,7 +1909,21 @@ async function master(){
         total+=ids.length;
       }
       if(auth.currentUser?.uid!==uid||state.profile?.role!=='admin')return;
-      result.textContent='Struktur valid: 17 sheet, '+total+' dokumen. Belum dibandingkan dengan Firestore; bukan izin penghapusan akun.';
+      if(!wb.Sheets.IdentityMapping)throw Error('Sheet IdentityMapping hilang.');
+      const mapping=XLSX.utils.sheet_to_json(wb.Sheets.IdentityMapping,{header:1,defval:''});
+      const expected=['Jenis','NIS/NIP','UID profil lama','ID master siswa','Kelas','Status'];
+      if(expected.some((h,i)=>mapping[0]?.[i]!==h))throw Error('Header IdentityMapping tidak sesuai.');
+      if(counts.get('IdentityMapping')!==mapping.length-1)throw Error('Jumlah pemetaan tidak sesuai.');
+      const uidSet=new Set(),identities=new Map(),issues=[];
+      for(const [role,id,oldUid,masterId,cls,status] of mapping.slice(1)){
+        if(typeof id!=='string'||!id.trim()){issues.push('Identitas kosong');continue;}
+        if(oldUid){if(typeof oldUid!=='string'||uidSet.has(oldUid))issues.push('UID profil ganda atau tidak valid');uidSet.add(oldUid);}
+        const key=id.trim().toUpperCase(),previous=identities.get(key);
+        if(previous&&(previous.role!==role||role!=='siswa'||previous.masterId!==masterId))issues.push('Konflik identitas '+key);
+        identities.set(key,{role,masterId});
+        if(!['PROFIL TERPETAKAN','TANPA PROFIL UID'].includes(status))issues.push('Pemetaan bermasalah '+key);
+      }
+      result.textContent='Struktur valid: 19 sheet, '+total+' dokumen, '+(mapping.length-1)+' baris pemetaan. Temuan identitas: '+issues.length+(issues.length?' — '+issues.slice(0,10).join('; '):'')+'. Belum dibandingkan dengan Firestore; bukan izin penghapusan akun.';
     }catch(e){if(auth.currentUser?.uid===uid&&state.profile?.role==='admin')result.textContent='Validasi gagal: '+e.message;}
   };
   $('#exportFullExcel').onclick=async function(){
