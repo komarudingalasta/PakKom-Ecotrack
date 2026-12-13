@@ -1938,8 +1938,18 @@ async function master(){
       const wb=XLSX.utils.book_new(),manifest=[['Collection','Jumlah dokumen']],identitySources={};
       for(const name of names){
         check();button.textContent='Export '+name+'...';
-        const snap=await db.collection(name).limit(10001).get({source:'server'});check();
-        if(snap.size>10000)throw Error('Batas export terlampaui: '+name);
+        const docs=[];let cursor=null;
+        while(true){
+          check();
+          let page=db.collection(name).orderBy(firebase.firestore.FieldPath.documentId()).limit(500);
+          if(cursor)page=page.startAfter(cursor);
+          const batch=await page.get({source:'server'});check();
+          docs.push(...batch.docs);
+          button.textContent='Export '+name+' ('+docs.length+')...';
+          if(batch.size<500)break;
+          cursor=batch.docs[batch.docs.length-1];
+        }
+        const snap={docs,size:docs.length};
         if(['users','students','studentAccess'].includes(name))identitySources[name]=snap.docs.map(d=>{const x=d.data();return {id:String(d.id),loginId:String(x.loginId??''),nis:String(x.nis??''),role:String(x.role??''),studentId:String(x.studentId??''),classId:String(x.classId??''),active:x.active!==false};});
         const rows=snap.docs.map(d=>{
           const data=JSON.parse(JSON.stringify(d.data(),redact));
