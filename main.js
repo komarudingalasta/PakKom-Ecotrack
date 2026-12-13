@@ -1952,26 +1952,41 @@ async function master(){
       }
       const knownProfileUids=new Set(mapping.slice(1).map(row=>row[2]).filter(Boolean));
       const uidReferences=new Map();
+      const inspectUid=(name,path,value,depth=0)=>{
+        if(depth>40)return;
+        const field=path.split('.').pop();
+        if(typeof value==='string'&&/uid$/i.test(field)&&value.trim()){
+          const key=name+' / '+path;
+          const entry=uidReferences.get(key)||{total:0,unknown:0};
+          entry.total++;if(!knownProfileUids.has(value))entry.unknown++;
+          uidReferences.set(key,entry);return;
+        }
+        if(value&&typeof value==='object'){
+          for(const [k,v] of Object.entries(value))inspectUid(name,path+'.'+(Array.isArray(value)?'[]':k),v,depth+1);
+        }
+      };
       for(const name of names){
         if(name==='users')continue;
         for(const row of XLSX.utils.sheet_to_json(wb.Sheets[name],{defval:''})){
           for(const [field,value] of Object.entries(row)){
-            if(!/^data\..*uid$/i.test(field)||typeof value!=='string'||!value.trim())continue;
-            const key=name+' / '+field.slice(5);
-            const entry=uidReferences.get(key)||{total:0,unknown:0};
-            entry.total++;if(!knownProfileUids.has(value))entry.unknown++;
-            uidReferences.set(key,entry);
+            if(!field.startsWith('data.'))continue;
+            let parsed=value;
+            if(typeof value==='string'&&/^[\[{]/.test(value.trim())){try{parsed=JSON.parse(value);}catch{}}
+            inspectUid(name,field.slice(5),parsed);
           }
         }
       }
+      let crossRoleConflicts=0;
+      for(const key of identityIndex.keys())if(key.startsWith('siswa:')&&identityIndex.has('guru:'+key.slice(6)))crossRoleConflicts++;
+      const crossRolePreview=' Konflik NIS/NIP lintas peran pada master aktif maupun nonaktif: '+crossRoleConflicts+'.';
       const uidSummary=[...uidReferences].filter(([,v])=>v.unknown).sort((a,b)=>b[1].unknown-a[1].unknown);
-      const uidPreview=' Audit UID historis (field tingkat atas): '+[...uidReferences.values()].reduce((n,v)=>n+v.total,0)+' referensi, '+[...uidReferences.values()].reduce((n,v)=>n+v.unknown,0)+' tanpa pasangan profil dalam Excel'+(uidSummary.length?' — '+uidSummary.slice(0,10).map(([k,v])=>k+': '+v.unknown).join('; '):'')+'.';
+      const uidPreview=' Audit UID historis (termasuk JSON bertingkat): '+[...uidReferences.values()].reduce((n,v)=>n+v.total,0)+' referensi, '+[...uidReferences.values()].reduce((n,v)=>n+v.unknown,0)+' tanpa pasangan profil dalam Excel'+(uidSummary.length?' — '+uidSummary.slice(0,10).map(([k,v])=>k+': '+v.unknown).join('; '):'')+'.';
       const reconnectPreview=' Simulasi identitas unik (tanpa perubahan): cocok '+uniqueMatch+', ambigu '+ambiguousMatch+', tidak ditemukan '+noMatch+'.';
       const comparison=' Perbandingan master/profil server: cocok '+matched+', berbeda '+changed+', tidak ditemukan '+missing+', baru '+added+'.';
       const grouped=new Map();
       for(const issue of issues)grouped.set(issue,(grouped.get(issue)||0)+1);
       const summary=[...grouped].sort((a,b)=>b[1]-a[1]).map(([label,n])=>label+' ('+n+')');
-      result.textContent='Struktur valid: 19 sheet, '+total+' dokumen, '+(mapping.length-1)+' baris pemetaan. Temuan identitas: '+issues.length+' dalam '+grouped.size+' kelompok'+(summary.length?' — '+summary.slice(0,20).join('; '):'')+'.'+comparison+reconnectPreview+uidPreview+' Collection lain belum dibandingkan; bukan izin penghapusan akun.';
+      result.textContent='Struktur valid: 19 sheet, '+total+' dokumen, '+(mapping.length-1)+' baris pemetaan. Temuan identitas: '+issues.length+' dalam '+grouped.size+' kelompok'+(summary.length?' — '+summary.slice(0,20).join('; '):'')+'.'+comparison +reconnectPreview+uidPreview+crossRolePreview+' Collection lain belum dibandingkan; bukan izin penghapusan akun.';
     }catch(e){if(auth.currentUser?.uid===uid&&state.profile?.role==='admin')result.textContent='Validasi gagal: '+e.message;}
   };
   $('#exportFullExcel').onclick=async function(){
