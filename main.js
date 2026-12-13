@@ -1885,6 +1885,40 @@ async function master(){
   ${renderAccountHealthSummary()}`;
   bindMasterTabNavigation();
   setMasterTab(state.masterTab);
+  $('#exportFullExcel').onclick=async function(){
+    if(state.profile?.role!=='admin'||!auth.currentUser||!window.XLSX)return toast('Admin dan library Excel diperlukan.');
+    if(!confirm('Unduh data pribadi sekolah dalam Excel? Simpan secara aman.'))return;
+    const uid=auth.currentUser.uid,button=this;
+    const names=['users','students','classes','studentAccess','records','cleanliness','settings','analysisPeriods','analysisPeriodRevisions','auditLogs','recordResetArchive','cleanlinessResetArchive','cocurricularPrograms','assignments','taskGroups','taskSubmissions','taskActivity'];
+    const check=()=>{if(auth.currentUser?.uid!==uid||state.profile?.role!=='admin')throw Error('Sesi admin berubah.');};
+    const redact=(key,value)=>/password|passwd|secret|token|credential|private.?key|api.?key/i.test(key)?undefined:value;
+    button.disabled=true;
+    try{
+      const wb=XLSX.utils.book_new(),manifest=[['Collection','Jumlah dokumen']];
+      for(const name of names){
+        check();button.textContent='Export '+name+'...';
+        const snap=await db.collection(name).limit(10001).get({source:'server'});check();
+        if(snap.size>10000)throw Error('Batas export terlampaui: '+name);
+        const rows=snap.docs.map(d=>{
+          const data=JSON.parse(JSON.stringify(d.data(),redact));
+          const row={DocumentID:String(d.id)};
+          for(const [key,value] of Object.entries(data)){
+            const cell=value===null?'':typeof value==='object'?JSON.stringify(value):value;
+            if(typeof cell==='string'&&cell.length>32767)throw Error('Sel terlalu panjang: '+name);
+            row['data.'+key]=/^(nis|nip|loginId|studentId|uid)$/i.test(key)?String(cell):cell;
+          }
+          return row;
+        });
+        XLSX.utils.book_append_sheet(wb,rows.length?XLSX.utils.json_to_sheet(rows):XLSX.utils.aoa_to_sheet([['DocumentID']]),name);
+        manifest.push([name,snap.size]);
+      }
+      manifest.push(['Waktu export',new Date().toISOString()],['Cakupan','17 collection tingkat atas; tanpa kredensial; bukan snapshot atomik']);
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(manifest),'Manifest');
+      check();XLSX.writeFile(wb,'PakKom_EcoTrack_Full_Data_'+new Date().toISOString().slice(0,10)+'.xlsx');
+      toast('Export Excel selesai.');
+    }catch(e){toast('Export dibatalkan: '+(e.message||'Gagal membaca data'));}
+    finally{button.disabled=false;button.textContent='Download Semua Data Excel';}
+  };
   $('#exportMasterBackup').onclick=()=>{
     if(state.profile?.role!=='admin')return;
     if(!confirm('Unduh backup data master yang memuat identitas siswa dan guru? Simpan file secara privat.'))return;
@@ -2001,7 +2035,7 @@ function renderAccountHealthSummary(){
     ['Akses tanpa master siswa',orphanNis.length]
   ];
   const issueTypes=metrics.filter(([,n])=>n>0).length;
-  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><p role="status">'+(issueTypes?issueTypes+' kategori perlu diperiksa':'Tidak ada temuan pada pemeriksaan profil')+'</p><button type="button" id="exportMasterBackup">Backup Data Master</button> <button type="button" id="exportHistoryBackup">Backup Riwayat</button> <button type="button" id="validateBackupFile">Validasi Backup</button><input type="file" id="backupFileInput" accept=".json,application/json" hidden><p id="backupValidationResult" role="status"></p> <button type="button" id="firebaseHealthTest">Uji Koneksi Firebase</button><p id="firebaseHealthResult" role="status">Belum diuji</p><p class="demo-note">Tabel ini mengaudit profil Firestore, bukan seluruh akun Authentication. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div>'+(mismatchedAccess.length?'<details><summary>Detail akses siswa tidak sesuai master</summary><ul>'+mismatchedAccess.map(st=>'<li>'+esc(String(st.nis||st.id||''))+'</li>').join('')+'</ul></details>':'')+(invalidStudentClasses.length?'<details><summary>Detail kelas siswa tidak terdaftar</summary><ul>'+invalidStudentClasses.map(st=>'<li>'+esc(String(st.nis||st.id||''))+' — '+esc(String(st.classId||'-'))+'</li>').join('')+'</ul></details>':'')+(invalidHomeroomClasses.length?'<details><summary>Detail kelas wali tidak terdaftar</summary><ul>'+invalidHomeroomClasses.map(u=>'<li>'+esc(String(u.loginId||''))+' — '+esc(String(u.homeroomClass||'-'))+'</li>').join('')+'</ul></details>':'')+(orphanNis.length?'<details><summary>Detail akses tanpa master siswa ('+orphanNis.length+')</summary><p>Periksa NIS sebelum melakukan pemulihan.</p><ul>'+orphanNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(sharedLoginIds.length?'<details><summary>Detail benturan identitas login</summary><ul>'+sharedLoginIds.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateStudentNis.length?'<details><summary>Detail NIS ganda</summary><ul>'+duplicateStudentNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateNips.length?'<details><summary>Detail NIP ganda</summary><ul>'+duplicateNips.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(missingAccessNis.length?'<details><summary>Detail siswa aktif tanpa akses</summary><ul>'+missingAccessNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+'</div>';
+  return '<div class="card" style="margin-top:12px"><h3>Account Health Check</h3><p role="status">'+(issueTypes?issueTypes+' kategori perlu diperiksa':'Tidak ada temuan pada pemeriksaan profil')+'</p><button type="button" id="exportFullExcel">Download Semua Data Excel</button><button type="button" id="exportMasterBackup">Backup Data Master</button> <button type="button" id="exportHistoryBackup">Backup Riwayat</button> <button type="button" id="validateBackupFile">Validasi Backup</button><input type="file" id="backupFileInput" accept=".json,application/json" hidden><p id="backupValidationResult" role="status"></p> <button type="button" id="firebaseHealthTest">Uji Koneksi Firebase</button><p id="firebaseHealthResult" role="status">Belum diuji</p><p class="demo-note">Tabel ini mengaudit profil Firestore, bukan seluruh akun Authentication. Tidak ada data yang diubah.</p><div class="table-wrap"><table class="student-master"><thead><tr><th>Pemeriksaan</th><th>Temuan</th></tr></thead><tbody>'+metrics.map(([label,n])=>'<tr><td>'+esc(label)+'</td><td><b>'+n+'</b></td></tr>').join('')+'</tbody></table></div>'+(mismatchedAccess.length?'<details><summary>Detail akses siswa tidak sesuai master</summary><ul>'+mismatchedAccess.map(st=>'<li>'+esc(String(st.nis||st.id||''))+'</li>').join('')+'</ul></details>':'')+(invalidStudentClasses.length?'<details><summary>Detail kelas siswa tidak terdaftar</summary><ul>'+invalidStudentClasses.map(st=>'<li>'+esc(String(st.nis||st.id||''))+' — '+esc(String(st.classId||'-'))+'</li>').join('')+'</ul></details>':'')+(invalidHomeroomClasses.length?'<details><summary>Detail kelas wali tidak terdaftar</summary><ul>'+invalidHomeroomClasses.map(u=>'<li>'+esc(String(u.loginId||''))+' — '+esc(String(u.homeroomClass||'-'))+'</li>').join('')+'</ul></details>':'')+(orphanNis.length?'<details><summary>Detail akses tanpa master siswa ('+orphanNis.length+')</summary><p>Periksa NIS sebelum melakukan pemulihan.</p><ul>'+orphanNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(sharedLoginIds.length?'<details><summary>Detail benturan identitas login</summary><ul>'+sharedLoginIds.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateStudentNis.length?'<details><summary>Detail NIS ganda</summary><ul>'+duplicateStudentNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(duplicateNips.length?'<details><summary>Detail NIP ganda</summary><ul>'+duplicateNips.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+(missingAccessNis.length?'<details><summary>Detail siswa aktif tanpa akses</summary><ul>'+missingAccessNis.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+'</div>';
 }
 function setMasterTab(tab){
   const valid=['students','teachers','classes','calendar','operations','periods','audit'];
